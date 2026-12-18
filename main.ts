@@ -1,4 +1,4 @@
-import { Plugin, WorkspaceLeaf, View, TFile, PluginSettingTab, Setting, App, debounce, TFolder } from 'obsidian';
+import { Plugin, WorkspaceLeaf, View, TFile, PluginSettingTab, Setting, App, debounce, TFolder, Vault } from 'obsidian';
 import Chart from 'chart.js/auto';
 
 interface MostUsedWordsPluginSettings {
@@ -91,9 +91,13 @@ export default class MostUsedWordsPlugin extends Plugin {
         if (this.settings.scanOption === 'vault') {
             notes = vault.getMarkdownFiles();
         } else if (this.settings.scanOption === 'folder') {
-            const folder = vault.getAbstractFileByPath(this.settings.folderPath) as TFolder;
-            if (folder && folder instanceof TFolder) {
-                notes = await this.getAllMarkdownFilesFromFolder(folder);
+            const folder = vault.getAbstractFileByPath(this.settings.folderPath);
+            if (folder instanceof TFolder) {
+                Vault.recurseChildren(folder, file => {
+                    if (file instanceof TFile && file.extension === 'md') notes.push(file);
+                });
+                // Obsidian visits siblings in reverse order. Keep the original order for tied counts.
+                notes.reverse();
             }
         } else if (this.settings.scanOption === 'note') {
             let notePath = this.settings.notePath.trim();
@@ -117,18 +121,6 @@ export default class MostUsedWordsPlugin extends Plugin {
         this.applySettingsFilters(currentWordCountMap);
 
         return currentWordCountMap;
-    }
-
-    async getAllMarkdownFilesFromFolder(folder: TFolder): Promise<TFile[]> {
-        let files: TFile[] = [];
-        for (const file of folder.children) {
-            if (file instanceof TFile && file.extension === 'md') {
-                files.push(file);
-            } else if (file instanceof TFolder) {
-                files = files.concat(await this.getAllMarkdownFilesFromFolder(file));
-            }
-        }
-        return files;
     }
 
     applySettingsFilters(wordCountMap: Map<string, number>) {
