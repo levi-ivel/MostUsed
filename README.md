@@ -8,6 +8,6 @@ You can also exclude words or specify the scope of the scanning in the plugins s
 
 ![Screenshot 2024-08-18 162114](https://github.com/user-attachments/assets/be6d8028-8395-4303-9103-2f9f36a87ad8)
 
-The settings tab also includes an option to see the full list of all words present in your vault and gives the option to copy or export this list as a .txt or .json. Do note that you first have to use the graph feature before you can see the full list.
+Click Show List in the plugin settings to scan the selected notes and see all word counts. You can copy the list or export it as a .txt or .json file.
 
 ![image](https://github.com/user-attachments/assets/171950ee-4ba5-44fb-9328-3dc8ddca1621)
