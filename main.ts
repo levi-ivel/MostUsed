@@ -107,7 +107,7 @@ export default class MostUsedWordsPlugin extends Plugin {
         }
 
         for (const note of notes) {
-            const content = await vault.read(note);
+            const content = await vault.cachedRead(note);
             const words = content.split(/\s+/);
             words.forEach(word => {
                 const normalizedWord = word.toLowerCase().replace(/[^a-zA-Z0-9#]/g, '');
