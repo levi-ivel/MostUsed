@@ -108,14 +108,10 @@ export default class MostUsedWordsPlugin extends Plugin {
 
         for (const note of notes) {
             const content = await vault.cachedRead(note);
-            const words = content.split(/\s+/);
-            words.forEach(word => {
-                const normalizedWord = word.toLowerCase().replace(/[^a-zA-Z0-9#]/g, '');
-                if (normalizedWord.length > 0) {
-                    const count = currentWordCountMap.get(normalizedWord) || 0;
-                    currentWordCountMap.set(normalizedWord, count + 1);
-                }
-            });
+            const normalized = content.toLowerCase().replace(/[^a-z0-9#\s]+/g, '');
+            for (const word of normalized.match(/\S+/g) ?? []) {
+                currentWordCountMap.set(word, (currentWordCountMap.get(word) ?? 0) + 1);
+            }
         }
 
         this.applySettingsFilters(currentWordCountMap);
