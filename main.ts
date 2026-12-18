@@ -141,12 +141,9 @@ export default class MostUsedWordsPlugin extends Plugin {
         }
 
         if (this.settings.excludeCommonWords) {
-            const commonWords = new Set(['the', 'be', 'to', 'of', 'and', 'a', 'in', 'that', 'have', 'i', 'me', 'they', 'is', 'it']); 
-            wordCountMap.forEach((count, word) => {
-                if (commonWords.has(word)) {
-                    wordCountMap.delete(word);
-                }
-            });
+            for (const word of ['the', 'be', 'to', 'of', 'and', 'a', 'in', 'that', 'have', 'i', 'me', 'they', 'is', 'it']) {
+                wordCountMap.delete(word);
+            }
         }
 
         if (this.settings.excludeTags) {
@@ -157,13 +154,8 @@ export default class MostUsedWordsPlugin extends Plugin {
             });
         }
 
-        if (this.settings.customExcludedWords) {
-            const customExcludedWords = new Set(this.settings.customExcludedWords.split('\n').map(word => word.trim().toLowerCase()));
-            wordCountMap.forEach((count, word) => {
-                if (customExcludedWords.has(word)) {
-                    wordCountMap.delete(word);
-                }
-            });
+        for (const word of this.settings.customExcludedWords.split('\n')) {
+            wordCountMap.delete(word.trim().toLowerCase());
         }
     }
 
