@@ -383,19 +383,17 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
 
         const wordListContainer = containerEl.createEl('div', { cls: 'word-list-container' });
 
-        sortedWords.forEach(([word, count]) => {
-            wordListContainer.createEl('div', { text: `${word}: ${count}` });
-        });
+        const text = sortedWords.map(([word, count]) => `${word}: ${count}`).join('\n');
+        wordListContainer.style.whiteSpace = 'pre-wrap';
+        wordListContainer.textContent = text;
 
         const buttonContainer = containerEl.createEl('div', { cls: 'button-container' });
 
         buttonContainer.createEl('button', { text: 'Copy to Clipboard' }).addEventListener('click', () => {
-            const text = sortedWords.map(([word, count]) => `${word}: ${count}`).join('\n');
             navigator.clipboard.writeText(text);
         });
 
         buttonContainer.createEl('button', { text: 'Export as .txt' }).addEventListener('click', async () => {
-            const text = sortedWords.map(([word, count]) => `${word}: ${count}`).join('\n');
             const blob = new Blob([text], { type: 'text/plain' });
             const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
