@@ -4,10 +4,10 @@
 	"description": "Creates a top 100 of the most used words in your notes",
 	"main": "main.js",
 	"scripts": {
-		"dev": "bun esbuild.config.mjs",
-		"build": "bun run lint && bun esbuild.config.mjs production",
+		"dev": "bun esbuild.config.ts",
+		"build": "bun run lint && bun esbuild.config.ts production",
 		"lint": "tsc",
-		"version": "node version-bump.mjs && git add manifest.json versions.json"
+		"version": "bun version-bump.ts && git add manifest.json versions.json"
 	},
 	"keywords": [],
 	"author": "",
