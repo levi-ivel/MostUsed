@@ -1,5 +1,7 @@
 import { Plugin, WorkspaceLeaf, View, TFile, PluginSettingTab, Setting, App, debounce, TFolder, Vault } from 'obsidian';
-import Chart from 'chart.js/auto';
+import { Chart, BarController, BarElement, CategoryScale, LinearScale, Colors, Tooltip, Legend } from 'chart.js';
+
+Chart.register(BarController, BarElement, CategoryScale, LinearScale, Colors, Tooltip, Legend);
 
 interface MostUsedWordsPluginSettings {
     excludeNumbers: boolean;
