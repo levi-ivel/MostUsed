@@ -39,16 +39,13 @@ export default class MostUsedWordsPlugin extends Plugin {
     async onload() {
         await this.loadSettings();
 
-        this.addRibbonIcon('document', 'Show most used words graph', async () => {
-            await this.showMostUsedWordsGraph();
-        });
+        const showGraph = () => this.showMostUsedWordsGraph();
+        this.addRibbonIcon('document', 'Show most used words graph', showGraph);
 
         this.addCommand({
             id: 'show-most-used-words-graph',
             name: 'Show most used words graph',
-            callback: async () => {
-                await this.showMostUsedWordsGraph();
-            }
+            callback: showGraph
         });
 
         this.addSettingTab(new MostUsedWordsSettingTab(this.app, this));
@@ -106,8 +103,8 @@ export default class MostUsedWordsPlugin extends Plugin {
             if (!notePath.endsWith('.md')) {
                 notePath += '.md';
             }
-            const note = vault.getAbstractFileByPath(notePath) as TFile;
-            if (note && note instanceof TFile) {
+            const note = vault.getAbstractFileByPath(notePath);
+            if (note instanceof TFile) {
                 notes = [note];
             }
         }
@@ -159,9 +156,7 @@ export default class MostUsedWordsPlugin extends Plugin {
     }
 
     closeMostUsedWordsGraph() {
-        if (this.activeView) {
-            this.activeView.unload();
-        }
+        this.activeView?.unload();
     }
 
     onunload() {
@@ -330,7 +325,7 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 })
                 .setValue(this.plugin.settings.scanOption)
                 .onChange(async (value: string) => {
-                    this.plugin.settings.scanOption = value as 'vault' | 'folder' | 'note';
+                    this.plugin.settings.scanOption = value as MostUsedWordsPluginSettings['scanOption'];
                     await this.plugin.saveSettings();
                 }));
 
