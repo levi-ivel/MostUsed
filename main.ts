@@ -374,29 +374,26 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
             navigator.clipboard.writeText(text);
         });
 
-        buttonContainer.createEl('button', { text: 'Export as .txt' }).addEventListener('click', async () => {
-            const blob = new Blob([text], { type: 'text/plain' });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = 'word-list.txt';
-            link.click();
-            URL.revokeObjectURL(url);
+        buttonContainer.createEl('button', { text: 'Export as .txt' }).addEventListener('click', () => {
+            this.downloadWordList('word-list.txt', new Blob([text], { type: 'text/plain' }));
         });
 
-        buttonContainer.createEl('button', { text: 'Export as .json' }).addEventListener('click', async () => {
+        buttonContainer.createEl('button', { text: 'Export as .json' }).addEventListener('click', () => {
             const json = JSON.stringify(Object.fromEntries(sortedWords), null, 2);
-            const blob = new Blob([json], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = 'word-list.json';
-            link.click();
-            URL.revokeObjectURL(url);
+            this.downloadWordList('word-list.json', new Blob([json], { type: 'application/json' }));
         });
 
         buttonContainer.createEl('button', { text: 'Back to Settings' }).addEventListener('click', () => {
             this.display();
         });
+    }
+
+    private downloadWordList(filename: string, blob: Blob) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        link.click();
+        URL.revokeObjectURL(url);
     }
 }
