@@ -208,7 +208,7 @@ class MostUsedWordsView extends View {
         if (this.chart) {
             this.chart.data.labels = labels;
             this.chart.data.datasets[0].data = data;
-            this.chart.update();
+            this.chart.update('none');
         }
     }
 
