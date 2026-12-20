@@ -1,5 +1,7 @@
-import { Plugin, WorkspaceLeaf, View, TFile, PluginSettingTab, Setting, App, TFolder } from 'obsidian';
-import Chart from 'chart.js/auto';
+import { Plugin, WorkspaceLeaf, View, TFile, PluginSettingTab, Setting, App, debounce, TFolder, Vault } from 'obsidian';
+import { Chart, BarController, BarElement, CategoryScale, LinearScale, Colors, Tooltip, Legend } from 'chart.js';
+
+Chart.register(BarController, BarElement, CategoryScale, LinearScale, Colors, Tooltip, Legend);
 
 interface MostUsedWordsPluginSettings {
     excludeNumbers: boolean;
@@ -22,10 +24,17 @@ const DEFAULT_SETTINGS: MostUsedWordsPluginSettings = {
 };
 
 export default class MostUsedWordsPlugin extends Plugin {
-    private wordCountMap: Map<string, number> = new Map();
     public activeView: MostUsedWordsView | null = null;
     public settings!: MostUsedWordsPluginSettings;
-    private debounceTimer: number | null = null;
+    private refreshGraph = debounce(async () => {
+        const view = this.activeView;
+        if (!view) return;
+        const { labels, data } = await this.getGraphData();
+        if (view === this.activeView) {
+            view.updateContent(labels, data);
+            view.setTabText();
+        }
+    }, 300, true);
 
     async onload() {
         await this.loadSettings();
@@ -44,9 +53,13 @@ export default class MostUsedWordsPlugin extends Plugin {
 
         this.addSettingTab(new MostUsedWordsSettingTab(this.app, this));
 
-        this.registerEvent(this.app.workspace.on('file-open', (file: TFile | null) => this.handleFileOpen(file)));
-        this.registerEvent(this.app.workspace.on('editor-change', () => this.handleEditorChange()));
-        this.registerEvent(this.app.workspace.on('active-leaf-change' as any, (leaf: WorkspaceLeaf | null) => this.handleActiveLeafChange(leaf)));
+        const refresh = () => {
+            if (this.activeView) this.refreshGraph();
+        };
+        this.registerEvent(this.app.vault.on('modify', refresh));
+        this.registerEvent(this.app.vault.on('create', refresh));
+        this.registerEvent(this.app.vault.on('delete', refresh));
+        this.registerEvent(this.app.vault.on('rename', refresh));
 
         this.registerEvent(this.app.workspace.on('quit', () => {
             this.closeMostUsedWordsGraph();
@@ -55,16 +68,20 @@ export default class MostUsedWordsPlugin extends Plugin {
 
     async showMostUsedWordsGraph() {
         if (!this.activeView) {
-            await this.calculateWordCountMap();
-            const sortedWords = this.getSortedWords();
-            const topWords = sortedWords.slice(0, 100);
-            const labels = topWords.map(([word]) => word);
-            const data = topWords.map(([_, count]) => count);
+            const { labels, data } = await this.getGraphData();
             const leaf = this.app.workspace.getLeaf();
             const view = new MostUsedWordsView(leaf, labels, data, this);
             leaf.open(view);
             this.activeView = view;
         }
+    }
+
+    private async getGraphData() {
+        const topWords = (await this.getSortedWords()).slice(0, 100);
+        return {
+            labels: topWords.map(([word]) => word),
+            data: topWords.map(([_, count]) => count)
+        };
     }
 
     async calculateWordCountMap() {
@@ -76,9 +93,13 @@ export default class MostUsedWordsPlugin extends Plugin {
         if (this.settings.scanOption === 'vault') {
             notes = vault.getMarkdownFiles();
         } else if (this.settings.scanOption === 'folder') {
-            const folder = vault.getAbstractFileByPath(this.settings.folderPath) as TFolder;
-            if (folder && folder instanceof TFolder) {
-                notes = await this.getAllMarkdownFilesFromFolder(folder);
+            const folder = vault.getAbstractFileByPath(this.settings.folderPath);
+            if (folder instanceof TFolder) {
+                Vault.recurseChildren(folder, file => {
+                    if (file instanceof TFile && file.extension === 'md') notes.push(file);
+                });
+                // Obsidian visits siblings in reverse order. Keep the original order for tied counts.
+                notes.reverse();
             }
         } else if (this.settings.scanOption === 'note') {
             let notePath = this.settings.notePath.trim();
@@ -92,41 +113,16 @@ export default class MostUsedWordsPlugin extends Plugin {
         }
 
         for (const note of notes) {
-            const content = await vault.read(note);
-            const words = content.split(/\s+/);
-            words.forEach(word => {
-                const normalizedWord = word.toLowerCase().replace(/[^a-zA-Z0-9#]/g, '');
-                if (normalizedWord.length > 0) {
-                    const count = currentWordCountMap.get(normalizedWord) || 0;
-                    currentWordCountMap.set(normalizedWord, count + 1);
-                }
-            });
+            const content = await vault.cachedRead(note);
+            const normalized = content.toLowerCase().replace(/[^a-z0-9#\s]+/g, '');
+            for (const word of normalized.match(/\S+/g) ?? []) {
+                currentWordCountMap.set(word, (currentWordCountMap.get(word) ?? 0) + 1);
+            }
         }
 
         this.applySettingsFilters(currentWordCountMap);
 
-        this.wordCountMap = currentWordCountMap;
-
-        if (this.activeView) {
-            const sortedWords = this.getSortedWords();
-            const topWords = sortedWords.slice(0, 100);
-            const labels = topWords.map(([word]) => word);
-            const data = topWords.map(([_, count]) => count);
-            this.activeView.updateContent(labels, data);
-            this.activeView.setTabText();
-        }
-    }
-
-    async getAllMarkdownFilesFromFolder(folder: TFolder): Promise<TFile[]> {
-        let files: TFile[] = [];
-        for (const file of folder.children) {
-            if (file instanceof TFile && file.extension === 'md') {
-                files.push(file);
-            } else if (file instanceof TFolder) {
-                files = files.concat(await this.getAllMarkdownFilesFromFolder(file));
-            }
-        }
-        return files;
+        return currentWordCountMap;
     }
 
     applySettingsFilters(wordCountMap: Map<string, number>) {
@@ -139,12 +135,9 @@ export default class MostUsedWordsPlugin extends Plugin {
         }
 
         if (this.settings.excludeCommonWords) {
-            const commonWords = new Set(['the', 'be', 'to', 'of', 'and', 'a', 'in', 'that', 'have', 'i', 'me', 'they', 'is', 'it']); 
-            wordCountMap.forEach((count, word) => {
-                if (commonWords.has(word)) {
-                    wordCountMap.delete(word);
-                }
-            });
+            for (const word of ['the', 'be', 'to', 'of', 'and', 'a', 'in', 'that', 'have', 'i', 'me', 'they', 'is', 'it']) {
+                wordCountMap.delete(word);
+            }
         }
 
         if (this.settings.excludeTags) {
@@ -155,36 +148,14 @@ export default class MostUsedWordsPlugin extends Plugin {
             });
         }
 
-        if (this.settings.customExcludedWords) {
-            const customExcludedWords = new Set(this.settings.customExcludedWords.split('\n').map(word => word.trim().toLowerCase()));
-            wordCountMap.forEach((count, word) => {
-                if (customExcludedWords.has(word)) {
-                    wordCountMap.delete(word);
-                }
-            });
+        for (const word of this.settings.customExcludedWords.split('\n')) {
+            wordCountMap.delete(word.trim().toLowerCase());
         }
     }
 
-    getSortedWords() {
-        return Array.from(this.wordCountMap.entries()).sort((a, b) => b[1] - a[1]);
-    }
-
-    handleFileOpen(file: TFile | null) {
-        this.calculateWordCountMap();
-    }
-
-    handleEditorChange() {
-        if (this.debounceTimer) clearTimeout(this.debounceTimer);
-        this.debounceTimer = window.setTimeout(() => {
-            this.calculateWordCountMap();
-        }, 300);
-    }
-
-    handleActiveLeafChange(leaf: WorkspaceLeaf | null) {
-        if (leaf && leaf.view instanceof MostUsedWordsView) {
-            this.activeView = leaf.view;
-            this.calculateWordCountMap();
-        }
+    async getSortedWords() {
+        const words = await this.calculateWordCountMap();
+        return Array.from(words).sort((a, b) => b[1] - a[1]);
     }
 
     closeMostUsedWordsGraph() {
@@ -194,8 +165,7 @@ export default class MostUsedWordsPlugin extends Plugin {
     }
 
     onunload() {
-        if (this.debounceTimer) clearTimeout(this.debounceTimer);
-        this.wordCountMap.clear();
+        this.refreshGraph.cancel();
         this.closeMostUsedWordsGraph();
     }
 
@@ -205,6 +175,7 @@ export default class MostUsedWordsPlugin extends Plugin {
 
     async saveSettings() {
         await this.saveData(this.settings);
+        if (this.activeView) this.refreshGraph();
     }
 }
 
@@ -239,7 +210,7 @@ class MostUsedWordsView extends View {
         if (this.chart) {
             this.chart.data.labels = labels;
             this.chart.data.datasets[0].data = data;
-            this.chart.update();
+            this.chart.update('none');
         }
     }
 
@@ -316,7 +287,6 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 .onChange(async (value: boolean) => {
                     this.plugin.settings.excludeNumbers = value;
                     await this.plugin.saveSettings();
-                    this.plugin.calculateWordCountMap();
                 }));
 
         new Setting(containerEl)
@@ -327,7 +297,6 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 .onChange(async (value: boolean) => {
                     this.plugin.settings.excludeCommonWords = value;
                     await this.plugin.saveSettings();
-                    this.plugin.calculateWordCountMap();
                 }));
 
         new Setting(containerEl)
@@ -338,7 +307,6 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 .onChange(async (value: boolean) => {
                     this.plugin.settings.excludeTags = value;
                     await this.plugin.saveSettings();
-                    this.plugin.calculateWordCountMap();
                 }));
 
         new Setting(containerEl)
@@ -349,7 +317,6 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 .onChange(async (value: string) => {
                     this.plugin.settings.customExcludedWords = value;
                     await this.plugin.saveSettings();
-                    this.plugin.calculateWordCountMap();
                 }));
 
         new Setting(containerEl)
@@ -365,7 +332,6 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 .onChange(async (value: string) => {
                     this.plugin.settings.scanOption = value as 'vault' | 'folder' | 'note';
                     await this.plugin.saveSettings();
-                    this.plugin.calculateWordCountMap();
                 }));
 
         new Setting(containerEl)
@@ -376,7 +342,6 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 .onChange(async (value: string) => {
                     this.plugin.settings.folderPath = value;
                     await this.plugin.saveSettings();
-                    this.plugin.calculateWordCountMap();
                 }));
 
         new Setting(containerEl)
@@ -387,7 +352,6 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 .onChange(async (value: string) => {
                     this.plugin.settings.notePath = value;
                     await this.plugin.saveSettings();
-                    this.plugin.calculateWordCountMap();
                 }));
 
         new Setting(containerEl)
@@ -398,26 +362,24 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 .onClick(() => this.showFullWordList(containerEl)));
     }
 
-    showFullWordList(containerEl: HTMLElement) {
+    async showFullWordList(containerEl: HTMLElement) {
+        const sortedWords = await this.plugin.getSortedWords();
         containerEl.empty();
         containerEl.createEl('h2', { text: 'Complete Word List' });
 
         const wordListContainer = containerEl.createEl('div', { cls: 'word-list-container' });
 
-        const sortedWords = this.plugin.getSortedWords();
-        sortedWords.forEach(([word, count]) => {
-            wordListContainer.createEl('div', { text: `${word}: ${count}` });
-        });
+        const text = sortedWords.map(([word, count]) => `${word}: ${count}`).join('\n');
+        wordListContainer.style.whiteSpace = 'pre-wrap';
+        wordListContainer.textContent = text;
 
         const buttonContainer = containerEl.createEl('div', { cls: 'button-container' });
 
         buttonContainer.createEl('button', { text: 'Copy to Clipboard' }).addEventListener('click', () => {
-            const text = sortedWords.map(([word, count]) => `${word}: ${count}`).join('\n');
             navigator.clipboard.writeText(text);
         });
 
         buttonContainer.createEl('button', { text: 'Export as .txt' }).addEventListener('click', async () => {
-            const text = sortedWords.map(([word, count]) => `${word}: ${count}`).join('\n');
             const blob = new Blob([text], { type: 'text/plain' });
             const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
