@@ -1,6 +1,6 @@
 {
 	"name": "most-used",
-	"version": "1.1.0",
+	"version": "1.1.1",
 	"description": "Graph word frequency in your vault, a folder, or a note. Filter common words in five languages, save a PNG, or export word counts as text or JSON.",
 	"main": "main.js",
 	"scripts": {
