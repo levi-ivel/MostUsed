@@ -319,11 +319,53 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
         const { containerEl } = this;
 
         containerEl.empty();
-        containerEl.createEl('h2', { text: 'Most Used Words Plugin Settings' });
-
+        containerEl.createEl('h2', { text: 'Notes to scan' });
         new Setting(containerEl)
-            .setName('Exclude Numbers')
-            .setDesc('Exclude numbers from the word count')
+            .setName('Location')
+            .addDropdown(dropdown => dropdown
+                .addOptions({
+                    'vault': 'Entire vault',
+                    'folder': 'Folder',
+                    'note': 'Note'
+                })
+                .setValue(this.plugin.settings.scanOption)
+                .onChange(async (value: string) => {
+                    this.plugin.settings.scanOption = value as MostUsedWordsPluginSettings['scanOption'];
+                    updatePaths();
+                    await this.plugin.saveSettings();
+                }));
+
+        const folder = new Setting(containerEl)
+            .setName('Folder path')
+            .setDesc('Includes all subfolders.')
+            .addText(text => text
+                .setPlaceholder('Travel/Italy')
+                .setValue(this.plugin.settings.folderPath)
+                .onChange(async (value: string) => {
+                    this.plugin.settings.folderPath = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        const note = new Setting(containerEl)
+            .setName('Note path')
+            .setDesc('The .md extension is optional.')
+            .addText(text => text
+                .setPlaceholder('Travel/Italy/Rome')
+                .setValue(this.plugin.settings.notePath)
+                .onChange(async (value: string) => {
+                    this.plugin.settings.notePath = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        const updatePaths = () => {
+            folder.settingEl.toggle(this.plugin.settings.scanOption === 'folder');
+            note.settingEl.toggle(this.plugin.settings.scanOption === 'note');
+        };
+        updatePaths();
+
+        containerEl.createEl('h2', { text: 'Exclusions' });
+        new Setting(containerEl)
+            .setName('Numbers')
             .addToggle(toggle => toggle
                 .setValue(this.plugin.settings.excludeNumbers)
                 .onChange(async (value: boolean) => {
@@ -332,8 +374,8 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 }));
 
         new Setting(containerEl)
-            .setName('Exclude Common Words')
-            .setDesc('Exclude common English words from the word count')
+            .setName('Common English words')
+            .setDesc('Skip words such as “the” and “of”.')
             .addToggle(toggle => toggle
                 .setValue(this.plugin.settings.excludeCommonWords)
                 .onChange(async (value: boolean) => {
@@ -342,8 +384,8 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 }));
 
         new Setting(containerEl)
-            .setName('Exclude Tags')
-            .setDesc('Exclude words that are tags (starting with #)')
+            .setName('Tags')
+            .setDesc('Skip words that start with #.')
             .addToggle(toggle => toggle
                 .setValue(this.plugin.settings.excludeTags)
                 .onChange(async (value: boolean) => {
@@ -352,8 +394,8 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 }));
 
         new Setting(containerEl)
-            .setName('Custom Excluded Words')
-            .setDesc('Enter words to exclude from the word count, one per line')
+            .setName('Other words')
+            .setDesc('Enter one word per line.')
             .addTextArea(textArea => textArea
                 .setValue(this.plugin.settings.customExcludedWords)
                 .onChange(async (value: string) => {
@@ -361,46 +403,13 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                     await this.plugin.saveSettings();
                 }));
 
+        containerEl.createEl('h2', { text: 'Results' });
         new Setting(containerEl)
-            .setName('Scan Option')
-            .setDesc('Choose what to scan for the most used words')
-            .addDropdown(dropdown => dropdown
-                .addOptions({
-                    'vault': 'Scan entire vault',
-                    'folder': 'Scan specific folder',
-                    'note': 'Scan specific note'
-                })
-                .setValue(this.plugin.settings.scanOption)
-                .onChange(async (value: string) => {
-                    this.plugin.settings.scanOption = value as MostUsedWordsPluginSettings['scanOption'];
-                    await this.plugin.saveSettings();
-                }));
-
-        new Setting(containerEl)
-            .setName('Folder Name')
-            .setDesc('Enter the name of the folder (use / if nested in another folder E.g: bigfoldername/smallfoldername)')
-            .addText(text => text
-                .setValue(this.plugin.settings.folderPath)
-                .onChange(async (value: string) => {
-                    this.plugin.settings.folderPath = value;
-                    await this.plugin.saveSettings();
-                }));
-
-        new Setting(containerEl)
-            .setName('Note Name')
-            .setDesc('Enter the name of the note (use / if nested in a folder E.g: foldername/notename)')
-            .addText(text => text
-                .setValue(this.plugin.settings.notePath)
-                .onChange(async (value: string) => {
-                    this.plugin.settings.notePath = value;
-                    await this.plugin.saveSettings();
-                }));
-
-        new Setting(containerEl)
-            .setName('View Full Word List')
-            .setDesc('View and export the complete word list with their frequencies')
+            .setName('Full word list')
+            .setDesc('Copy all counts or export them as text or JSON.')
             .addButton(button => button
-                .setButtonText('Show List')
+                .setButtonText('Show list')
+                .setCta()
                 .onClick(() => this.showFullWordList(containerEl)));
     }
 
