@@ -1,7 +1,7 @@
 {
 	"name": "most-used",
 	"version": "1.0.3",
-	"description": "Creates a top 100 of the most used words in your notes",
+	"description": "Graph word frequency in your vault, a folder, or a note. Filter common words in five languages and export word counts as text or JSON.",
 	"main": "main.js",
 	"scripts": {
 		"dev": "bun esbuild.config.ts",
@@ -10,7 +10,13 @@
 		"validate-release": "bun validate-release.ts",
 		"version": "bun version-bump.ts && git add manifest.json versions.json"
 	},
-	"keywords": [],
+	"keywords": [
+		"obsidian-plugin",
+		"word-frequency",
+		"word-count",
+		"writing",
+		"stopwords"
+	],
 	"author": "",
 	"license": "MIT",
 	"devDependencies": {

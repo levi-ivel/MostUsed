@@ -3,7 +3,7 @@
 	"name": "MostUsed",
 	"version": "1.0.3",
 	"minAppVersion": "0.15.0",
-	"description": "Creates a top 100 of the most used words in your notes",
+	"description": "Graph word frequency in your vault, a folder, or a note. Filter common words in five languages and export word counts as text or JSON.",
 	"author": "Levi Kingma",
 	"authorUrl": "https://github.com/levi-ivel",
 	"isDesktopOnly": false
