@@ -7,6 +7,7 @@
 		"dev": "bun esbuild.config.ts",
 		"build": "bun run lint && bun esbuild.config.ts production",
 		"lint": "tsc",
+		"validate-release": "bun validate-release.ts",
 		"version": "bun version-bump.ts && git add manifest.json versions.json"
 	},
 	"keywords": [],
