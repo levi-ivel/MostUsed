@@ -16,12 +16,11 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, width: number) {
 
 function downloadFile(doc: Document, filename: string, blob: Blob) {
     const url = URL.createObjectURL(blob);
+    const link = doc.body.createEl('a', { href: url, attr: { download: filename } });
     try {
-        const link = doc.createElement('a');
-        link.download = filename;
-        link.href = url;
         link.click();
     } finally {
+        link.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 }
@@ -83,7 +82,6 @@ export function openGraphExport(
     const scale = Math.max(1, (labels.length * 18 + 120) / width);
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
-    canvas.style.width = '100%';
 
     const padding = { left: 36 * scale, right: 40 * scale, top: 116 * scale, bottom: 40 * scale };
     const style = getComputedStyle(app.workspace.containerEl);

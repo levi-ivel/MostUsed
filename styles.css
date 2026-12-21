@@ -46,6 +46,8 @@
 }
 
 .most-used-preview {
+    width: 100% !important;
+    height: auto !important;
     border: 1px solid var(--background-modifier-border);
     border-radius: var(--radius-m);
     margin-bottom: var(--size-4-4);
