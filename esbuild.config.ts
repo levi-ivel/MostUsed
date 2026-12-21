@@ -1,6 +1,6 @@
 import esbuild from "esbuild";
-import process from "process";
-import builtins from "builtin-modules";
+import { argv } from "node:process";
+import { builtinModules } from "node:module";
 
 const banner =
 `/*
@@ -9,9 +9,9 @@ if you want to view the source, please visit the github repository of this plugi
 */
 `;
 
-const prod = (process.argv[2] === "production");
+const prod = argv[2] === "production";
 
-const context = await esbuild.context({
+const options: esbuild.BuildOptions = {
 	banner: {
 		js: banner,
 	},
@@ -31,7 +31,8 @@ const context = await esbuild.context({
 		"@lezer/common",
 		"@lezer/highlight",
 		"@lezer/lr",
-		...builtins],
+		...builtinModules,
+	],
 	format: "cjs",
 	target: "es2018",
 	logLevel: "info",
@@ -39,11 +40,11 @@ const context = await esbuild.context({
 	treeShaking: true,
 	minify: prod,
 	outfile: "main.js",
-});
+};
 
 if (prod) {
-	await context.rebuild();
-	process.exit(0);
+	await esbuild.build(options);
 } else {
+	const context = await esbuild.context(options);
 	await context.watch();
 }

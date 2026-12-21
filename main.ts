@@ -39,16 +39,13 @@ export default class MostUsedWordsPlugin extends Plugin {
     async onload() {
         await this.loadSettings();
 
-        this.addRibbonIcon('document', 'Show most used words graph', async () => {
-            await this.showMostUsedWordsGraph();
-        });
+        const showGraph = () => this.showMostUsedWordsGraph();
+        this.addRibbonIcon('document', 'Show most used words graph', showGraph);
 
         this.addCommand({
             id: 'show-most-used-words-graph',
             name: 'Show most used words graph',
-            callback: async () => {
-                await this.showMostUsedWordsGraph();
-            }
+            callback: showGraph
         });
 
         this.addSettingTab(new MostUsedWordsSettingTab(this.app, this));
@@ -106,8 +103,8 @@ export default class MostUsedWordsPlugin extends Plugin {
             if (!notePath.endsWith('.md')) {
                 notePath += '.md';
             }
-            const note = vault.getAbstractFileByPath(notePath) as TFile;
-            if (note && note instanceof TFile) {
+            const note = vault.getAbstractFileByPath(notePath);
+            if (note instanceof TFile) {
                 notes = [note];
             }
         }
@@ -159,9 +156,7 @@ export default class MostUsedWordsPlugin extends Plugin {
     }
 
     closeMostUsedWordsGraph() {
-        if (this.activeView) {
-            this.activeView.unload();
-        }
+        this.activeView?.unload();
     }
 
     onunload() {
@@ -330,7 +325,7 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 })
                 .setValue(this.plugin.settings.scanOption)
                 .onChange(async (value: string) => {
-                    this.plugin.settings.scanOption = value as 'vault' | 'folder' | 'note';
+                    this.plugin.settings.scanOption = value as MostUsedWordsPluginSettings['scanOption'];
                     await this.plugin.saveSettings();
                 }));
 
@@ -379,29 +374,26 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
             navigator.clipboard.writeText(text);
         });
 
-        buttonContainer.createEl('button', { text: 'Export as .txt' }).addEventListener('click', async () => {
-            const blob = new Blob([text], { type: 'text/plain' });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = 'word-list.txt';
-            link.click();
-            URL.revokeObjectURL(url);
+        buttonContainer.createEl('button', { text: 'Export as .txt' }).addEventListener('click', () => {
+            this.downloadWordList('word-list.txt', new Blob([text], { type: 'text/plain' }));
         });
 
-        buttonContainer.createEl('button', { text: 'Export as .json' }).addEventListener('click', async () => {
+        buttonContainer.createEl('button', { text: 'Export as .json' }).addEventListener('click', () => {
             const json = JSON.stringify(Object.fromEntries(sortedWords), null, 2);
-            const blob = new Blob([json], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = 'word-list.json';
-            link.click();
-            URL.revokeObjectURL(url);
+            this.downloadWordList('word-list.json', new Blob([json], { type: 'application/json' }));
         });
 
         buttonContainer.createEl('button', { text: 'Back to Settings' }).addEventListener('click', () => {
             this.display();
         });
+    }
+
+    private downloadWordList(filename: string, blob: Blob) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        link.click();
+        URL.revokeObjectURL(url);
     }
 }
