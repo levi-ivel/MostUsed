@@ -28,5 +28,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --draft \
-            --title "MostUsed $GITHUB_REF_NAME" --notes "" \
+            --title "MostUsed $GITHUB_REF_NAME" --notes-file "docs/releases/$GITHUB_REF_NAME.md" \
             main.js manifest.json styles.css

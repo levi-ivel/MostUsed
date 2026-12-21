@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { version } from "./package.json";
 import manifest from "./manifest.json";
 import versions from "./versions.json";
@@ -15,6 +15,11 @@ if (manifest.version !== version) {
 const minimumVersions: Record<string, string> = versions;
 if (!manifest.minAppVersion || minimumVersions[version] !== manifest.minAppVersion) {
 	throw new Error(`versions.json must map ${version} to manifest.minAppVersion (${manifest.minAppVersion}).`);
+}
+
+const notes = `docs/releases/${tag}.md`;
+if (!readFileSync(notes, "utf8").trim()) {
+	throw new Error(`Release notes are empty: ${notes}`);
 }
 
 for (const asset of ["main.js", "manifest.json", "styles.css"]) {
