@@ -38,10 +38,20 @@
     min-height: 12rem;
 }
 
+.most-used-controls,
 .most-used-actions {
     display: flex;
     flex-wrap: wrap;
     gap: var(--size-4-2);
+}
+
+.most-used-preview {
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-m);
+    margin-bottom: var(--size-4-4);
+}
+
+.most-used-actions {
     margin-bottom: var(--size-4-4);
 }
 

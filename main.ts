@@ -1,6 +1,7 @@
 import { Plugin, WorkspaceLeaf, View, TFile, PluginSettingTab, Setting, App, DropdownComponent, debounce, normalizePath, TFolder, Vault } from 'obsidian';
 import { Chart, BarController, BarElement, CategoryScale, LinearScale, Tooltip, type ChartOptions } from 'chart.js';
 import { addNoteWords, applyExclusions, type WordExclusions } from './word-counting';
+import { openGraphExport, showExportMenu, wordListActions } from './graph-export';
 
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip);
 
@@ -29,14 +30,8 @@ const DEFAULT_SETTINGS: MostUsedWordsPluginSettings = {
 export default class MostUsedWordsPlugin extends Plugin {
     public activeView: MostUsedWordsView | null = null;
     public settings!: MostUsedWordsPluginSettings;
-    private refreshGraph = debounce(async () => {
-        const view = this.activeView;
-        if (!view) return;
-        const { labels, data } = await this.getGraphData();
-        if (view === this.activeView) {
-            view.updateContent(labels, data);
-        }
-    }, 300, true);
+    private scanId = 0;
+    private refreshGraph = debounce(() => this.updateGraph(), 300, true);
 
     async onload() {
         await this.loadSettings();
@@ -66,22 +61,28 @@ export default class MostUsedWordsPlugin extends Plugin {
     }
 
     async showMostUsedWordsGraph() {
-        if (!this.activeView) {
-            const { labels, data } = await this.getGraphData();
-            const leaf = this.app.workspace.getLeaf();
-            const view = new MostUsedWordsView(leaf, labels, data, this);
-            this.activeView = view;
-            await leaf.open(view);
-            if (leaf.view === view) await leaf.setViewState(leaf.getViewState());
-        }
+        if (this.activeView) return;
+        const leaf = this.app.workspace.getLeaf();
+        const view = new MostUsedWordsView(leaf, this);
+        this.activeView = view;
+        await leaf.open(view);
+        if (leaf.view === view) await leaf.setViewState(leaf.getViewState());
+        if (this.activeView === view) await this.updateGraph();
     }
 
-    private async getGraphData() {
-        const topWords = (await this.getSortedWords()).slice(0, 100);
-        return {
-            labels: topWords.map(([word]) => word),
-            data: topWords.map(([_, count]) => count)
-        };
+    private async updateGraph() {
+        const view = this.activeView;
+        if (!view) return;
+        const id = ++this.scanId;
+        try {
+            const words = await this.getSortedWords();
+            if (id !== this.scanId || view !== this.activeView) return;
+            view.updateContent(words);
+        } catch (error) {
+            if (id !== this.scanId || view !== this.activeView) return;
+            console.error('MostUsed scan failed', error);
+            view.clearResults('Could not read notes. Try scanning again.');
+        }
     }
 
     async calculateWordCountMap() {
@@ -147,24 +148,26 @@ export default class MostUsedWordsPlugin extends Plugin {
     }
 
     async saveSettings() {
+        if (this.activeView) {
+            this.scanId++;
+            this.activeView.clearResults('Scanning…');
+            this.refreshGraph();
+        }
         await this.saveData(this.settings);
-        if (this.activeView) this.refreshGraph();
     }
 }
 
 class MostUsedWordsView extends View {
-    labels: string[];
-    data: number[];
+    private words: [string, number][] = [];
     chart: Chart<'bar'> | null = null;
     private scopeEl!: HTMLElement;
+    private exportButton!: HTMLButtonElement;
     private emptyMessage!: HTMLElement;
     private limit = 100;
     plugin: MostUsedWordsPlugin;
 
-    constructor(leaf: WorkspaceLeaf, labels: string[], data: number[], plugin: MostUsedWordsPlugin) {
+    constructor(leaf: WorkspaceLeaf, plugin: MostUsedWordsPlugin) {
         super(leaf);
-        this.labels = labels;
-        this.data = data;
         this.plugin = plugin;
     }
 
@@ -183,26 +186,25 @@ class MostUsedWordsView extends View {
         heading.createEl('h2', { text: 'Most used words' });
         this.scopeEl = heading.createDiv('most-used-scope');
 
-        const limit = new DropdownComponent(header);
+        const controls = header.createDiv('most-used-controls');
+        const limit = new DropdownComponent(controls);
         limit.selectEl.setAttribute('aria-label', 'Number of words to show');
         limit.addOptions({ '10': 'Top 10', '25': 'Top 25', '100': 'Top 100' })
             .setValue(String(this.limit))
             .onChange(value => {
                 this.limit = Number(value);
-                this.updateContent(this.labels, this.data);
+                if (this.words.length) this.updateContent(this.words);
             });
 
-        this.emptyMessage = panel.createDiv({
-            cls: 'most-used-empty',
-            text: 'No words found. Check the scan location and exclusions in MostUsed settings.'
-        });
+        this.exportButton = controls.createEl('button', { text: 'Export' });
+        this.emptyMessage = panel.createDiv('most-used-empty');
         const canvas = panel.createDiv('most-used-chart').createEl('canvas');
         this.chart = new Chart(canvas, {
             type: 'bar',
             data: { datasets: [{ label: 'Word count', data: [] }] },
             options: this.chartOptions()
         });
-        this.updateContent(this.labels, this.data);
+        this.clearResults('Scanning…');
 
         const refreshTheme = () => {
             if (!this.chart) return;
@@ -216,9 +218,19 @@ class MostUsedWordsView extends View {
         this.register(() => accentObserver.disconnect());
     }
 
-    updateContent(labels: string[], data: number[]) {
-        this.labels = labels;
-        this.data = data;
+    clearResults(message: string) {
+        this.words = [];
+        if (!this.chart) return;
+        this.scopeEl.empty();
+        this.exportButton.disabled = true;
+        this.exportButton.onclick = null;
+        this.chart.canvas.parentElement?.hide();
+        this.emptyMessage.setText(message);
+        this.emptyMessage.show();
+    }
+
+    updateContent(words: [string, number][]) {
+        this.words = words;
         if (!this.chart) return;
 
         const { scanOption, folderPath, notePath } = this.plugin.settings;
@@ -226,11 +238,24 @@ class MostUsedWordsView extends View {
         if (scanOption === 'folder') scope = folderPath || 'No folder selected';
         if (scanOption === 'note') scope = notePath || 'No note selected';
         this.scopeEl.setText(scope);
-        this.emptyMessage.toggle(labels.length === 0);
-        this.chart.canvas.parentElement?.toggle(labels.length > 0);
-        this.chart.data.labels = labels.slice(0, this.limit);
-        this.chart.data.datasets[0].data = data.slice(0, this.limit);
+        this.emptyMessage.setText('No words found. Check the scan location and exclusions in MostUsed settings.');
+        this.emptyMessage.toggle(words.length === 0);
+        this.chart.canvas.parentElement?.toggle(words.length > 0);
+
+        const visible = words.slice(0, this.limit);
+        const labels = visible.map(([word]) => word);
+        const counts = visible.map(([, count]) => count);
+        this.chart.data.labels = labels;
+        this.chart.data.datasets[0].data = counts;
         this.chart.update('none');
+
+        this.exportButton.disabled = words.length === 0;
+        this.exportButton.onclick = () => {
+            const location = scanOption === 'vault' ? this.app.vault.getName() : scope;
+            showExportMenu(this.exportButton, words, () => {
+                openGraphExport(this.app, labels, counts, location, this.chartOptions());
+            });
+        };
     }
 
     private chartOptions(): ChartOptions<'bar'> {
@@ -462,36 +487,13 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
             return;
         }
 
-        const text = sortedWords.map(([word, count]) => `${word}: ${count}`).join('\n');
+        const list = wordListActions(containerEl.ownerDocument, sortedWords);
         const copy = actions.createEl('button', { text: 'Copy list', cls: 'mod-cta' });
-        copy.onclick = async () => {
-            try {
-                await navigator.clipboard.writeText(text);
-                copy.setText('Copied');
-            } catch {
-                copy.setText('Copy failed');
-            }
-        };
+        copy.onclick = async () => copy.setText(await list.copy());
         copy.onblur = () => copy.setText('Copy list');
 
-        actions.createEl('button', { text: 'Export .txt' }).onclick = () => {
-            this.downloadWordList('word-list.txt', new Blob([text], { type: 'text/plain' }));
-        };
-
-        actions.createEl('button', { text: 'Export .json' }).onclick = () => {
-            const json = JSON.stringify(Object.fromEntries(sortedWords), null, 2);
-            this.downloadWordList('word-list.json', new Blob([json], { type: 'application/json' }));
-        };
-
-        containerEl.createDiv({ cls: 'most-used-list', text });
-    }
-
-    private downloadWordList(filename: string, blob: Blob) {
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = filename;
-        link.click();
-        URL.revokeObjectURL(url);
+        actions.createEl('button', { text: 'Export .txt' }).onclick = list.downloadText;
+        actions.createEl('button', { text: 'Export .json' }).onclick = list.downloadJson;
+        containerEl.createDiv({ cls: 'most-used-list', text: list.getText() });
     }
 }
