@@ -3,12 +3,32 @@ export interface WordExclusions {
     excludeCodeBlocks: boolean;
     excludeNumbers: boolean;
     excludeCommonWords: boolean;
+    commonWordsLanguage: keyof typeof commonWords;
     excludeTags: boolean;
     customExcludedWords: string;
 }
 
 const properties = /^\uFEFF?---[ \t]*\r?\n(?:[^\n]*\n)*?---[ \t]*(?:\r?\n|$)/;
-const commonWords = ['the', 'be', 'to', 'of', 'and', 'a', 'in', 'that', 'have', 'i', 'me', 'they', 'is', 'it'];
+const commonWords = {
+    english: `the be to of and a an in that have has had i me my we our you your they their them
+        is are was were been being it its he she him her us for on with at by from as or but not
+        this these those what which who whom if then so than too very just about can could will
+        would should may might must do does did done doing get got getting no yes all any some
+        each every both few more most other into over such only own same also how after before
+        well way even back now one two new first last many here there when where why up down out off`.split(/\s+/),
+    dutch: `de het een en van ik te dat die in is was op met voor niet aan om ook als bij je door
+        tot over naar uit zo we ze hij er maar geen heb hoe nu kan werd zijn heeft haar dit dan
+        of nog wat wordt worden mijn jij zij wij hun deze al had ben meer zou kunnen`.split(/\s+/),
+    german: `der die das und in zu den von mit ist im für auf nicht auch als an dem des da aus
+        bei es wenn eine ein einem einer hat sich werden war sind oder nach noch wie ich du er
+        sie wir ihr mir uns diese dieser so dass aber was nur haben kann zum zur am`.split(/\s+/),
+    french: `le la les de des du et en un une que qui à au aux dans sur pour pas plus ce cette ces
+        mon ton son ma ta sa mes tes ses est sont je tu il elle on nous vous ils elles avec ne se
+        ou par mais comme être avoir a ont était aussi tout c'est`.split(/\s+/),
+    spanish: `el la los las de un una en y que a del al con por para como su sus esta este eso esa
+        estos estas ser es era fue son yo tú él ella nosotros ellos ellas se no o pero más también
+        lo está hay si ya cuando ha han todo muy qué`.split(/\s+/)
+};
 
 // Match nested tags before ordinary words so that excluding a tag removes all of it
 const tag = /#[\p{L}\p{N}_][\p{L}\p{M}\p{N}_/-]*/u;
@@ -91,7 +111,8 @@ export function applyExclusions(counts: Map<string, number>, settings: WordExclu
     }
 
     if (settings.excludeCommonWords) {
-        for (const word of commonWords) counts.delete(word);
+        const list = commonWords[settings.commonWordsLanguage] ?? commonWords.english;
+        for (const word of list) counts.delete(word);
     }
 
     for (const line of settings.customExcludedWords.split('\n')) {

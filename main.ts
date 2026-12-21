@@ -15,6 +15,7 @@ const DEFAULT_SETTINGS: MostUsedWordsPluginSettings = {
     excludeCodeBlocks: true,
     excludeNumbers: false,
     excludeCommonWords: false,
+    commonWordsLanguage: 'english',
     excludeTags: false,
     customExcludedWords: '',
     scanOption: 'vault',
@@ -366,12 +367,23 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 }));
 
         new Setting(containerEl)
-            .setName('Common English words')
-            .setDesc('Skip words such as “the” and “of”.')
-            .addToggle(toggle => toggle
-                .setValue(this.plugin.settings.excludeCommonWords)
-                .onChange(async (value: boolean) => {
-                    this.plugin.settings.excludeCommonWords = value;
+            .setName('Common words')
+            .setDesc('Skip common words in the selected language.')
+            .addDropdown(dropdown => dropdown
+                .addOptions({
+                    off: 'Off',
+                    english: 'English',
+                    dutch: 'Dutch',
+                    german: 'German',
+                    french: 'French',
+                    spanish: 'Spanish'
+                })
+                .setValue(this.plugin.settings.excludeCommonWords ? this.plugin.settings.commonWordsLanguage : 'off')
+                .onChange(async value => {
+                    this.plugin.settings.excludeCommonWords = value !== 'off';
+                    if (value !== 'off') {
+                        this.plugin.settings.commonWordsLanguage = value as WordExclusions['commonWordsLanguage'];
+                    }
                     await this.plugin.saveSettings();
                 }));
 
