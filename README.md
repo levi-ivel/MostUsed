@@ -13,7 +13,7 @@ MostUsed shows a word frequency graph for your Obsidian vault, a folder, or a si
 
 In Obsidian, open **Settings → Community plugins → Browse**, search for **MostUsed**, then select **Install** and **Enable**.
 
-Click the document icon in the ribbon or run **MostUsed: Show most used words graph** from the command palette.
+Click the document icon in the ribbon or run **MostUsed: Show most used words graph** from the command palette. If the graph is already open, either action takes you back to its tab.
 
 The graph starts with your **Top 100** words. Switch to **Top 25** or **Top 10** for a closer look. Hover over a bar to see the exact count.
 

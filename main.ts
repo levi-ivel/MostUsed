@@ -5,6 +5,8 @@ import { openGraphExport, showExportMenu, wordListActions } from './graph-export
 
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip);
 
+const GRAPH_VIEW = 'most-used-words-view';
+
 interface MostUsedWordsPluginSettings extends WordExclusions {
     scanOption: 'vault' | 'folder' | 'note';
     folderPath: string;
@@ -36,6 +38,7 @@ export default class MostUsedWordsPlugin extends Plugin {
     async onload() {
         await this.loadSettings();
 
+        this.registerView(GRAPH_VIEW, leaf => new MostUsedWordsView(leaf, this));
         const showGraph = () => this.showMostUsedWordsGraph();
         this.addRibbonIcon('document', 'Show most used words graph', showGraph);
 
@@ -54,23 +57,19 @@ export default class MostUsedWordsPlugin extends Plugin {
         this.registerEvent(this.app.vault.on('create', refresh));
         this.registerEvent(this.app.vault.on('delete', refresh));
         this.registerEvent(this.app.vault.on('rename', refresh));
-
-        this.registerEvent(this.app.workspace.on('quit', () => {
-            this.closeMostUsedWordsGraph();
-        }));
     }
 
     async showMostUsedWordsGraph() {
-        if (this.activeView) return;
-        const leaf = this.app.workspace.getLeaf();
-        const view = new MostUsedWordsView(leaf, this);
-        this.activeView = view;
-        await leaf.open(view);
-        if (leaf.view === view) await leaf.setViewState(leaf.getViewState());
-        if (this.activeView === view) await this.updateGraph();
+        const { workspace } = this.app;
+        const [existing] = workspace.getLeavesOfType(GRAPH_VIEW);
+        if (existing) {
+            workspace.setActiveLeaf(existing);
+            return;
+        }
+        await workspace.getLeaf().setViewState({ type: GRAPH_VIEW, active: true });
     }
 
-    private async updateGraph() {
+    async updateGraph() {
         const view = this.activeView;
         if (!view) return;
         const id = ++this.scanId;
@@ -134,13 +133,8 @@ export default class MostUsedWordsPlugin extends Plugin {
         return Array.from(words).sort((a, b) => b[1] - a[1]);
     }
 
-    closeMostUsedWordsGraph() {
-        this.activeView?.unload();
-    }
-
     onunload() {
         this.refreshGraph.cancel();
-        this.closeMostUsedWordsGraph();
     }
 
     async loadSettings() {
@@ -174,7 +168,7 @@ class MostUsedWordsView extends View {
     }
 
     getViewType() {
-        return 'most-used-words-view';
+        return GRAPH_VIEW;
     }
 
     getDisplayText() {
@@ -219,6 +213,9 @@ class MostUsedWordsView extends View {
         const accentObserver = new MutationObserver(refreshTheme);
         accentObserver.observe(this.containerEl.ownerDocument.body, { attributeFilter: ['style'] });
         this.register(() => accentObserver.disconnect());
+
+        this.plugin.activeView = this;
+        void this.plugin.updateGraph();
     }
 
     private async openSettings() {
@@ -328,9 +325,7 @@ class MostUsedWordsView extends View {
             this.chart = null;
         }
         super.unload();
-        if (this.plugin) {
-            this.plugin.activeView = null;
-        }
+        if (this.plugin.activeView === this) this.plugin.activeView = null;
     }
 }
 
