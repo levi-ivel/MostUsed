@@ -5,6 +5,7 @@ export interface WordExclusions {
     excludeCommonWords: boolean;
     commonWordsLanguage: keyof typeof commonWords;
     excludeTags: boolean;
+    minimumWordLength: number;
     customExcludedWords: string;
 }
 
@@ -103,10 +104,17 @@ export function addNoteWords(counts: Map<string, number>, content: string, setti
 
 // Apply the selected exclusions once after all notes have been counted
 export function applyExclusions(counts: Map<string, number>, settings: WordExclusions) {
-    if (settings.excludeNumbers || settings.excludeTags) {
+    const { excludeNumbers, excludeTags, minimumWordLength } = settings;
+    if (excludeNumbers || excludeTags || minimumWordLength > 1) {
         for (const word of counts.keys()) {
-            if (settings.excludeNumbers && /^\p{N}+$/u.test(word)) counts.delete(word);
-            if (settings.excludeTags && word.startsWith('#')) counts.delete(word);
+            if (excludeTags && word.startsWith('#')) {
+                counts.delete(word);
+            } else if (excludeNumbers && /^\p{N}+$/u.test(word)) {
+                counts.delete(word);
+            } else if (minimumWordLength > 1) {
+                const length = word.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
+                if (length < minimumWordLength) counts.delete(word);
+            }
         }
     }
 

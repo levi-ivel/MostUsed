@@ -18,6 +18,7 @@ const DEFAULT_SETTINGS: MostUsedWordsPluginSettings = {
     excludeCommonWords: false,
     commonWordsLanguage: 'english',
     excludeTags: false,
+    minimumWordLength: 1,
     customExcludedWords: '',
     scanOption: 'vault',
     folderPath: '',
@@ -414,6 +415,17 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 .setValue(this.plugin.settings.excludeTags)
                 .onChange(async (value: boolean) => {
                     this.plugin.settings.excludeTags = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        new Setting(containerEl)
+            .setName('Minimum word length')
+            .setDesc('Skip shorter words. Only letters and numbers count toward length.')
+            .addSlider(slider => slider
+                .setLimits(1, 10, 1)
+                .setValue(this.plugin.settings.minimumWordLength)
+                .onChange(async value => {
+                    this.plugin.settings.minimumWordLength = value;
                     await this.plugin.saveSettings();
                 }));
 
