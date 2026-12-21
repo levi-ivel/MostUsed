@@ -7,6 +7,15 @@
     overflow: auto;
 }
 
+.is-phone .most-used-graph {
+    padding-top: max(var(--size-4-5), calc(var(--safe-area-inset-top, 0px) + var(--size-4-2)));
+}
+
+.is-phone.is-floating-nav .most-used-graph,
+.is-phone.auto-full-screen .most-used-graph {
+    padding-bottom: calc(var(--view-bottom-spacing, 64px) + var(--size-4-5));
+}
+
 .most-used-header {
     display: flex;
     align-items: center;
@@ -46,6 +55,8 @@
 }
 
 .most-used-preview {
+    width: 100% !important;
+    height: auto !important;
     border: 1px solid var(--background-modifier-border);
     border-radius: var(--radius-m);
     margin-bottom: var(--size-4-4);

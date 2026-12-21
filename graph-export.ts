@@ -1,4 +1,4 @@
-import { App, Menu, Modal, Notice, Setting } from 'obsidian';
+import { App, Menu, Modal, Notice, Platform, Setting } from 'obsidian';
 import { Chart, type ChartOptions } from 'chart.js';
 
 const defaultTitle = 'Most used words';
@@ -14,21 +14,42 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, width: number) {
     return prefix + '…';
 }
 
-function downloadFile(doc: Document, filename: string, blob: Blob) {
+async function saveFile(app: App, doc: Document, filename: string, blob: Blob) {
+    if (Platform.isMobile) {
+        const dot = filename.lastIndexOf('.');
+        let path = filename;
+        let number = 1;
+        while (app.vault.getAbstractFileByPath(path)) {
+            path = `${filename.slice(0, dot)} (${number++})${filename.slice(dot)}`;
+        }
+        await app.vault.createBinary(path, await blob.arrayBuffer());
+        new Notice(`Saved to vault: ${path}`);
+        return;
+    }
+
     const url = URL.createObjectURL(blob);
+    const link = doc.body.createEl('a', { href: url, attr: { download: filename } });
     try {
-        const link = doc.createElement('a');
-        link.download = filename;
-        link.href = url;
         link.click();
     } finally {
+        link.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 }
 
-export function wordListActions(doc: Document, words: [string, number][]) {
+export function wordListActions(app: App, doc: Document, words: [string, number][]) {
     let text: string | undefined;
     const getText = () => text ??= words.map(([word, count]) => `${word}: ${count}`).join('\n');
+    const saveList = async (format: 'txt' | 'json') => {
+        try {
+            const blob = format === 'txt'
+                ? new Blob([getText()], { type: 'text/plain' })
+                : new Blob([JSON.stringify(Object.fromEntries(words), null, 2)], { type: 'application/json' });
+            await saveFile(app, doc, `word-list.${format}`, blob);
+        } catch {
+            new Notice('Could not save the word list. Try again.');
+        }
+    };
     return {
         getText,
         async copy() {
@@ -39,35 +60,32 @@ export function wordListActions(doc: Document, words: [string, number][]) {
                 return 'Copy failed';
             }
         },
-        downloadText: () => {
-            downloadFile(doc, 'word-list.txt', new Blob([getText()], { type: 'text/plain' }));
-        },
-        downloadJson: () => {
-            const json = JSON.stringify(Object.fromEntries(words), null, 2);
-            downloadFile(doc, 'word-list.json', new Blob([json], { type: 'application/json' }));
-        }
+        saveText: () => saveList('txt'),
+        saveJson: () => saveList('json')
     };
 }
 
-export function showExportMenu(button: HTMLButtonElement, words: [string, number][], openGraph: () => void) {
-    const list = wordListActions(button.ownerDocument, words);
+export function showExportMenu(app: App, button: HTMLButtonElement, words: [string, number][], openGraph: () => void) {
+    const list = wordListActions(app, button.ownerDocument, words);
     const menu = new Menu();
     menu.addItem(item => item.setTitle('Export graph as PNG…').setIcon('image').onClick(openGraph));
     menu.addSeparator();
     menu.addItem(item => item.setTitle('Copy full list').setIcon('copy').onClick(async () => {
         new Notice(await list.copy());
     }));
-    menu.addItem(item => item.setTitle('Export full list as TXT').setIcon('file-text').onClick(list.downloadText));
-    menu.addItem(item => item.setTitle('Export full list as JSON').setIcon('file-json').onClick(list.downloadJson));
+    menu.addItem(item => item.setTitle(Platform.isMobile ? 'Save full list to vault (.txt)' : 'Export full list as TXT')
+        .setIcon('file-text').onClick(list.saveText));
+    menu.addItem(item => item.setTitle(Platform.isMobile ? 'Save full list to vault (.json)' : 'Export full list as JSON')
+        .setIcon('file-json').onClick(list.saveJson));
     const { left, bottom } = button.getBoundingClientRect();
     menu.showAtPosition({ x: left, y: bottom }, button.ownerDocument);
 }
 
-async function downloadPng(canvas: HTMLCanvasElement) {
+async function savePng(app: App, canvas: HTMLCanvasElement) {
     const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
     if (!blob) throw new Error('PNG encoding failed');
 
-    downloadFile(canvas.ownerDocument, 'most-used-words.png', blob);
+    await saveFile(app, canvas.ownerDocument, 'most-used-words.png', blob);
 }
 
 // Render the selected words at a fixed resolution so the preview and download match
@@ -83,7 +101,6 @@ export function openGraphExport(
     const scale = Math.max(1, (labels.length * 18 + 120) / width);
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
-    canvas.style.width = '100%';
 
     const padding = { left: 36 * scale, right: 40 * scale, top: 116 * scale, bottom: 40 * scale };
     const style = getComputedStyle(app.workspace.containerEl);
@@ -163,12 +180,12 @@ export function openGraphExport(
             chart.update();
         }));
     new Setting(contentEl).addButton(button => button
-        .setButtonText('Download PNG')
+        .setButtonText(Platform.isMobile ? 'Save PNG to vault' : 'Download PNG')
         .setCta()
         .onClick(async () => {
             button.setDisabled(true);
             try {
-                await downloadPng(canvas);
+                await savePng(app, canvas);
                 modal.close();
             } catch {
                 new Notice('Could not export the graph. Try again.');

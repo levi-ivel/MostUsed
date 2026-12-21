@@ -47,8 +47,8 @@ function wikiLinkText(_match: string, target: string, alias?: string) {
 // Match words instead of deleting punctuation so adjacent words never merge
 function wordsIn(text: string) {
     const normalized = text
-        .replace(/\[\[([^\[\]|\r\n]+)(?:\|([^\[\]\r\n]*))?\]\]/g, wikiLinkText)
-        .replace(/\[([^\[\]\r\n]*)\]\((?:[^()\r\n]|\([^()\r\n]*\))*\)/g, ' $1 ')
+        .replace(/\[\[([^[\]|\r\n]+)(?:\|([^[\]\r\n]*))?\]\]/g, wikiLinkText)
+        .replace(/\[([^[\]\r\n]*)\]\((?:[^()\r\n]|\([^()\r\n]*\))*\)/g, ' $1 ')
         .replace(/’/g, "'")
         .toLowerCase()
         .normalize('NFC');

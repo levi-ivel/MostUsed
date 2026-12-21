@@ -4,11 +4,11 @@
 	"description": "Graph word frequency in your vault, a folder, or a note. Filter common words in five languages, save a PNG, or export word counts as text or JSON.",
 	"main": "main.js",
 	"scripts": {
-		"dev": "bun esbuild.config.ts",
-		"build": "bun run lint && bun esbuild.config.ts production",
+		"dev": "bun scripts/esbuild.config.ts",
+		"build": "bun run lint && bun scripts/esbuild.config.ts production",
 		"lint": "tsc",
-		"validate-release": "bun validate-release.ts",
-		"version": "bun version-bump.ts && git add manifest.json versions.json"
+		"validate-release": "bun scripts/validate-release.ts",
+		"version": "bun scripts/version-bump.ts && git add manifest.json versions.json"
 	},
 	"keywords": [
 		"obsidian-plugin",
