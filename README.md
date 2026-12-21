@@ -1,14 +1,12 @@
-# MostUsed
+# <img src="docs/images/icon.svg" width="30" alt=""> MostUsed
 
-MostUsed shows a word frequency graph for your Obsidian vault, a folder, or a single note. Spot repeated words in a draft, filter out common words, or export the full list of word counts. All counting happens locally.
+MostUsed shows a word frequency graph for your Obsidian vault, a folder, or a single note. Spot repeated words in a draft, save the graph as a PNG, or export the full list of word counts. All counting happens locally.
 
 [Install MostUsed in Obsidian](https://community.obsidian.md/plugins/most-used) · [Download the latest release](https://github.com/levi-ivel/MostUsed/releases/latest)
 
-This guide covers the development version. Some filters and graph controls are still awaiting release.
-
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/graph-dark.png">
-  <img src="docs/images/mostused.gif" alt="MostUsed opens from the Obsidian ribbon and shows the ten most frequent words in the Travel folder, with a tooltip showing the count for lake.">
+  <img src="docs/images/mostused.gif" alt="Opening MostUsed from the Obsidian ribbon, switching the Travel graph to Top 10 and previewing a PNG export.">
 </picture>
 
 ## Install and open the graph
@@ -20,6 +18,14 @@ Click the document icon in the ribbon or run **MostUsed: Show most used words gr
 The graph starts with your **Top 100** words. Switch to **Top 25** or **Top 10** for a closer look. Hover over a bar to see the exact count.
 
 The graph matches your Obsidian theme and accent color. It updates as you edit notes or change the scan settings.
+
+## Save the graph as a PNG
+
+Choose **Export → Export graph as PNG…**. The preview shows the words on the graph in your current theme. Enter a title or keep **Most used words**.
+
+The scan location and “Made with MostUsed” credit are off by default. **Show scan location** adds your vault name, folder path, or note path to the image. Check the preview before sharing, then choose **Download PNG**.
+
+![PNG preview titled Weekend hikes with the Travel folder and credit visible](docs/images/export-light.png)
 
 ## Choose what to count
 
@@ -46,10 +52,21 @@ For example, to review recent travel notes, choose **Folder** under **Location**
 | **Minimum word length** | Words shorter than the selected length (1–10). Only letters and numbers count toward length. |
 | **Other words** | Your own words, one per line. Capitalization doesn't matter. |
 
+<details>
+<summary>View the settings for the Travel example</summary>
+
+![MostUsed scanning Travel with Travel/Archive excluded, English common words filtered and minimum word length set to three](docs/images/settings.png)
+
+</details>
+
 ## Copy or export the full list
 
-Choose **Show list** in **Settings → MostUsed** to scan again with your current exclusions. The list includes every remaining word, even if the graph shows only the top 10.
+Open **Export** on the graph. The list actions use every word from the same scan, even when the graph shows only the top 10.
 
-Use **Copy list** or **Export .txt** for one entry per line, such as `trail: 74`. **Export .json** saves a JSON object with each word as a key and its count as the value.
+- **Copy full list** copies one entry per line, such as `trail: 74`.
+- **Export full list as TXT** saves those lines as a text file.
+- **Export full list as JSON** saves an object with each word as a key and its count as the value.
+
+To scan again and review all counts before exporting, choose **Show list** in **Settings → MostUsed**.
 
 ![Full word list sorted by count, with copy and export buttons above the results](docs/images/word-list.png)
