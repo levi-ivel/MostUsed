@@ -1,10 +1,12 @@
 export interface WordExclusions {
+    excludeProperties: boolean;
     excludeNumbers: boolean;
     excludeCommonWords: boolean;
     excludeTags: boolean;
     customExcludedWords: string;
 }
 
+const properties = /^\uFEFF?---[ \t]*\r?\n(?:[^\n]*\n)*?---[ \t]*(?:\r?\n|$)/;
 const commonWords = ['the', 'be', 'to', 'of', 'and', 'a', 'in', 'that', 'have', 'i', 'me', 'they', 'is', 'it'];
 
 // Match nested tags before ordinary words so that excluding a tag removes all of it
@@ -33,7 +35,9 @@ function wordsIn(text: string) {
 }
 
 // Accumulate each note into the scan without retaining its text
-export function addNoteWords(counts: Map<string, number>, content: string) {
+export function addNoteWords(counts: Map<string, number>, content: string, settings: WordExclusions) {
+    if (settings.excludeProperties) content = content.replace(properties, '');
+
     for (const word of wordsIn(content)) {
         counts.set(word, (counts.get(word) ?? 0) + 1);
     }

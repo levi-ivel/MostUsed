@@ -11,6 +11,7 @@ interface MostUsedWordsPluginSettings extends WordExclusions {
 }
 
 const DEFAULT_SETTINGS: MostUsedWordsPluginSettings = {
+    excludeProperties: true,
     excludeNumbers: false,
     excludeCommonWords: false,
     excludeTags: false,
@@ -108,7 +109,7 @@ export default class MostUsedWordsPlugin extends Plugin {
 
         for (const note of notes) {
             const content = await vault.cachedRead(note);
-            addNoteWords(currentWordCountMap, content);
+            addNoteWords(currentWordCountMap, content, this.settings);
         }
 
         applyExclusions(currentWordCountMap, this.settings);
@@ -334,6 +335,16 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
         updatePaths();
 
         containerEl.createEl('h2', { text: 'Exclusions' });
+        new Setting(containerEl)
+            .setName('Properties')
+            .setDesc('Skip the YAML properties at the start of each note.')
+            .addToggle(toggle => toggle
+                .setValue(this.plugin.settings.excludeProperties)
+                .onChange(async value => {
+                    this.plugin.settings.excludeProperties = value;
+                    await this.plugin.saveSettings();
+                }));
+
         new Setting(containerEl)
             .setName('Numbers')
             .addToggle(toggle => toggle
