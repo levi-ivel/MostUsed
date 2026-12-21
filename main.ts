@@ -1,4 +1,4 @@
-import { Plugin, WorkspaceLeaf, View, TFile, PluginSettingTab, Setting, App, DropdownComponent, debounce, TFolder, Vault } from 'obsidian';
+import { Plugin, WorkspaceLeaf, View, TFile, PluginSettingTab, Setting, App, DropdownComponent, debounce, normalizePath, TFolder, Vault } from 'obsidian';
 import { Chart, BarController, BarElement, CategoryScale, LinearScale, Tooltip, type ChartOptions } from 'chart.js';
 import { addNoteWords, applyExclusions, type WordExclusions } from './word-counting';
 
@@ -8,6 +8,7 @@ interface MostUsedWordsPluginSettings extends WordExclusions {
     scanOption: 'vault' | 'folder' | 'note';
     folderPath: string;
     notePath: string;
+    excludedFolders: string;
 }
 
 const DEFAULT_SETTINGS: MostUsedWordsPluginSettings = {
@@ -21,6 +22,7 @@ const DEFAULT_SETTINGS: MostUsedWordsPluginSettings = {
     scanOption: 'vault',
     folderPath: '',
     notePath: '',
+    excludedFolders: '',
 };
 
 export default class MostUsedWordsPlugin extends Plugin {
@@ -109,12 +111,19 @@ export default class MostUsedWordsPlugin extends Plugin {
             }
         }
 
+        const settings = { ...this.settings };
+        const excludedFolders = settings.excludedFolders.split('\n')
+            .map(path => normalizePath(path.trim()))
+            .filter(path => path && path !== '/')
+            .map(path => `${path}/`);
+
         for (const note of notes) {
+            if (excludedFolders.some(folder => note.path.startsWith(folder))) continue;
             const content = await vault.cachedRead(note);
-            addNoteWords(currentWordCountMap, content, this.settings);
+            addNoteWords(currentWordCountMap, content, settings);
         }
 
-        applyExclusions(currentWordCountMap, this.settings);
+        applyExclusions(currentWordCountMap, settings);
         return currentWordCountMap;
     }
 
@@ -337,6 +346,17 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
         updatePaths();
 
         containerEl.createEl('h2', { text: 'Exclusions' });
+        new Setting(containerEl)
+            .setName('Folders')
+            .setDesc('Skip folders and their subfolders. Enter one path from the vault root per line.')
+            .addTextArea(textArea => textArea
+                .setPlaceholder('Templates\nTravel/Archive')
+                .setValue(this.plugin.settings.excludedFolders)
+                .onChange(async value => {
+                    this.plugin.settings.excludedFolders = value;
+                    await this.plugin.saveSettings();
+                }));
+
         new Setting(containerEl)
             .setName('Properties')
             .setDesc('Skip the YAML properties at the start of each note.')
