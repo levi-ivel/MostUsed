@@ -226,11 +226,16 @@ class MostUsedWordsView extends View {
         });
         this.updateContent(this.labels, this.data);
 
-        this.registerEvent(this.app.workspace.on('css-change', () => {
+        const refreshTheme = () => {
             if (!this.chart) return;
             this.chart.options = this.chartOptions();
             this.chart.update();
-        }));
+        };
+        this.registerEvent(this.app.workspace.on('css-change', refreshTheme));
+
+        const accentObserver = new MutationObserver(refreshTheme);
+        accentObserver.observe(this.containerEl.ownerDocument.body, { attributeFilter: ['style'] });
+        this.register(() => accentObserver.disconnect());
     }
 
     updateContent(labels: string[], data: number[]) {
