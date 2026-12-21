@@ -1,0 +1,63 @@
+.most-used-graph {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: var(--size-4-5);
+    gap: var(--size-4-5);
+    overflow: auto;
+}
+
+.most-used-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--size-4-2);
+    overflow-wrap: anywhere;
+}
+
+.most-used-header h2 {
+    margin: 0 0 var(--size-4-1);
+    font-size: var(--font-ui-large);
+}
+
+.most-used-scope,
+.most-used-empty {
+    color: var(--text-muted);
+    font-size: var(--font-ui-small);
+}
+
+.most-used-empty {
+    margin: auto;
+    text-align: center;
+}
+
+.most-used-chart {
+    position: relative;
+    flex: 1;
+    min-height: 12rem;
+}
+
+.most-used-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--size-4-2);
+    margin-bottom: var(--size-4-4);
+}
+
+.most-used-actions button:first-child {
+    margin-right: auto;
+}
+
+.most-used-list {
+    max-height: 60vh;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: var(--size-4-4);
+    border-radius: var(--radius-m);
+    background-color: var(--background-secondary);
+    font-family: var(--font-monospace);
+    font-size: var(--font-ui-small);
+    line-height: 1.7;
+}

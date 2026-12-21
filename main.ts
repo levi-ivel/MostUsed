@@ -1,7 +1,7 @@
-import { Plugin, WorkspaceLeaf, View, TFile, PluginSettingTab, Setting, App, debounce, TFolder, Vault } from 'obsidian';
-import { Chart, BarController, BarElement, CategoryScale, LinearScale, Colors, Tooltip, Legend } from 'chart.js';
+import { Plugin, WorkspaceLeaf, View, TFile, PluginSettingTab, Setting, App, DropdownComponent, debounce, TFolder, Vault } from 'obsidian';
+import { Chart, BarController, BarElement, CategoryScale, LinearScale, Tooltip, type ChartOptions } from 'chart.js';
 
-Chart.register(BarController, BarElement, CategoryScale, LinearScale, Colors, Tooltip, Legend);
+Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip);
 
 interface MostUsedWordsPluginSettings {
     excludeNumbers: boolean;
@@ -32,7 +32,6 @@ export default class MostUsedWordsPlugin extends Plugin {
         const { labels, data } = await this.getGraphData();
         if (view === this.activeView) {
             view.updateContent(labels, data);
-            view.setTabText();
         }
     }, 300, true);
 
@@ -68,8 +67,9 @@ export default class MostUsedWordsPlugin extends Plugin {
             const { labels, data } = await this.getGraphData();
             const leaf = this.app.workspace.getLeaf();
             const view = new MostUsedWordsView(leaf, labels, data, this);
-            leaf.open(view);
             this.activeView = view;
+            await leaf.open(view);
+            if (leaf.view === view) await leaf.setViewState(leaf.getViewState());
         }
     }
 
@@ -177,7 +177,10 @@ export default class MostUsedWordsPlugin extends Plugin {
 class MostUsedWordsView extends View {
     labels: string[];
     data: number[];
-    chart: Chart | null = null;
+    chart: Chart<'bar'> | null = null;
+    private scopeEl!: HTMLElement;
+    private emptyMessage!: HTMLElement;
+    private limit = 100;
     plugin: MostUsedWordsPlugin;
 
     constructor(leaf: WorkspaceLeaf, labels: string[], data: number[], plugin: MostUsedWordsPlugin) {
@@ -196,56 +199,105 @@ class MostUsedWordsView extends View {
     }
 
     onload() {
-        this.renderChart();
+        const panel = this.containerEl.createDiv('most-used-graph');
+        const header = panel.createDiv('most-used-header');
+        const heading = header.createDiv();
+        heading.createEl('h2', { text: 'Most used words' });
+        this.scopeEl = heading.createDiv('most-used-scope');
+
+        const limit = new DropdownComponent(header);
+        limit.selectEl.setAttribute('aria-label', 'Number of words to show');
+        limit.addOptions({ '10': 'Top 10', '25': 'Top 25', '100': 'Top 100' })
+            .setValue(String(this.limit))
+            .onChange(value => {
+                this.limit = Number(value);
+                this.updateContent(this.labels, this.data);
+            });
+
+        this.emptyMessage = panel.createDiv({
+            cls: 'most-used-empty',
+            text: 'No words found. Check the scan location and exclusions in MostUsed settings.'
+        });
+        const canvas = panel.createDiv('most-used-chart').createEl('canvas');
+        this.chart = new Chart(canvas, {
+            type: 'bar',
+            data: { datasets: [{ label: 'Word count', data: [] }] },
+            options: this.chartOptions()
+        });
+        this.updateContent(this.labels, this.data);
+
+        const refreshTheme = () => {
+            if (!this.chart) return;
+            this.chart.options = this.chartOptions();
+            this.chart.update();
+        };
+        this.registerEvent(this.app.workspace.on('css-change', refreshTheme));
+
+        const accentObserver = new MutationObserver(refreshTheme);
+        accentObserver.observe(this.containerEl.ownerDocument.body, { attributeFilter: ['style'] });
+        this.register(() => accentObserver.disconnect());
     }
 
     updateContent(labels: string[], data: number[]) {
         this.labels = labels;
         this.data = data;
-        if (this.chart) {
-            this.chart.data.labels = labels;
-            this.chart.data.datasets[0].data = data;
-            this.chart.update('none');
-        }
+        if (!this.chart) return;
+
+        const { scanOption, folderPath, notePath } = this.plugin.settings;
+        let scope = 'Entire vault';
+        if (scanOption === 'folder') scope = folderPath || 'No folder selected';
+        if (scanOption === 'note') scope = notePath || 'No note selected';
+        this.scopeEl.setText(scope);
+        this.emptyMessage.toggle(labels.length === 0);
+        this.chart.canvas.parentElement?.toggle(labels.length > 0);
+        this.chart.data.labels = labels.slice(0, this.limit);
+        this.chart.data.datasets[0].data = data.slice(0, this.limit);
+        this.chart.update('none');
     }
 
-    renderChart() {
-        const canvas = document.createElement('canvas');
-        canvas.width = 400;
-        canvas.height = 300;
-        this.containerEl.appendChild(canvas);
-
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-            this.chart = new Chart(ctx, {
-                type: 'bar',
-                data: {
-                    labels: this.labels,
-                    datasets: [{
-                        label: 'Word count',
-                        data: this.data
-                    }]
-                },
-                options: {
-                    scales: {
-                        y: {
-                            beginAtZero: true
-                        }
-                    }
+    private chartOptions(): ChartOptions<'bar'> {
+        const style = getComputedStyle(this.containerEl);
+        const color = (name: string) => style.getPropertyValue(name).trim();
+        const text = color('--text-normal');
+        const border = color('--background-modifier-border');
+        return {
+            maintainAspectRatio: false,
+            animation: false,
+            font: { family: style.fontFamily },
+            interaction: { mode: 'index', intersect: false },
+            datasets: {
+                bar: {
+                    backgroundColor: color('--interactive-accent'),
+                    hoverBackgroundColor: color('--interactive-accent-hover'),
+                    borderRadius: 4,
+                    maxBarThickness: 64
                 }
-            });
-        }
-    }
-
-    setTabText() {
-        const leaf = this.leaf;
-        if (leaf) {
-            const title = 'Most used words';
-            leaf.setEphemeralState({
-                ...leaf.getEphemeralState(),
-                title: title
-            });
-        }
+            },
+            scales: {
+                x: {
+                    grid: { display: false },
+                    border: { color: border },
+                    ticks: { color: text, autoSkipPadding: 8 }
+                },
+                y: {
+                    beginAtZero: true,
+                    border: { display: false },
+                    grid: { color: border },
+                    ticks: { color: color('--text-muted'), precision: 0 }
+                }
+            },
+            plugins: {
+                tooltip: {
+                    backgroundColor: color('--background-secondary'),
+                    borderColor: border,
+                    borderWidth: 1,
+                    titleColor: text,
+                    bodyColor: text,
+                    displayColors: false,
+                    padding: 10
+                }
+            }
+        };
     }
 
     unload() {
@@ -272,11 +324,53 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
         const { containerEl } = this;
 
         containerEl.empty();
-        containerEl.createEl('h2', { text: 'Most Used Words Plugin Settings' });
-
+        containerEl.createEl('h2', { text: 'Notes to scan' });
         new Setting(containerEl)
-            .setName('Exclude Numbers')
-            .setDesc('Exclude numbers from the word count')
+            .setName('Location')
+            .addDropdown(dropdown => dropdown
+                .addOptions({
+                    'vault': 'Entire vault',
+                    'folder': 'Folder',
+                    'note': 'Note'
+                })
+                .setValue(this.plugin.settings.scanOption)
+                .onChange(async (value: string) => {
+                    this.plugin.settings.scanOption = value as MostUsedWordsPluginSettings['scanOption'];
+                    updatePaths();
+                    await this.plugin.saveSettings();
+                }));
+
+        const folder = new Setting(containerEl)
+            .setName('Folder path')
+            .setDesc('Includes all subfolders.')
+            .addText(text => text
+                .setPlaceholder('Travel/Italy')
+                .setValue(this.plugin.settings.folderPath)
+                .onChange(async (value: string) => {
+                    this.plugin.settings.folderPath = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        const note = new Setting(containerEl)
+            .setName('Note path')
+            .setDesc('The .md extension is optional.')
+            .addText(text => text
+                .setPlaceholder('Travel/Italy/Rome')
+                .setValue(this.plugin.settings.notePath)
+                .onChange(async (value: string) => {
+                    this.plugin.settings.notePath = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        const updatePaths = () => {
+            folder.settingEl.toggle(this.plugin.settings.scanOption === 'folder');
+            note.settingEl.toggle(this.plugin.settings.scanOption === 'note');
+        };
+        updatePaths();
+
+        containerEl.createEl('h2', { text: 'Exclusions' });
+        new Setting(containerEl)
+            .setName('Numbers')
             .addToggle(toggle => toggle
                 .setValue(this.plugin.settings.excludeNumbers)
                 .onChange(async (value: boolean) => {
@@ -285,8 +379,8 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 }));
 
         new Setting(containerEl)
-            .setName('Exclude Common Words')
-            .setDesc('Exclude common English words from the word count')
+            .setName('Common English words')
+            .setDesc('Skip words such as “the” and “of”.')
             .addToggle(toggle => toggle
                 .setValue(this.plugin.settings.excludeCommonWords)
                 .onChange(async (value: boolean) => {
@@ -295,8 +389,8 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 }));
 
         new Setting(containerEl)
-            .setName('Exclude Tags')
-            .setDesc('Exclude words that are tags (starting with #)')
+            .setName('Tags')
+            .setDesc('Skip words that start with #.')
             .addToggle(toggle => toggle
                 .setValue(this.plugin.settings.excludeTags)
                 .onChange(async (value: boolean) => {
@@ -305,8 +399,8 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 }));
 
         new Setting(containerEl)
-            .setName('Custom Excluded Words')
-            .setDesc('Enter words to exclude from the word count, one per line')
+            .setName('Other words')
+            .setDesc('Enter one word per line.')
             .addTextArea(textArea => textArea
                 .setValue(this.plugin.settings.customExcludedWords)
                 .onChange(async (value: string) => {
@@ -314,78 +408,51 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                     await this.plugin.saveSettings();
                 }));
 
+        containerEl.createEl('h2', { text: 'Results' });
         new Setting(containerEl)
-            .setName('Scan Option')
-            .setDesc('Choose what to scan for the most used words')
-            .addDropdown(dropdown => dropdown
-                .addOptions({
-                    'vault': 'Scan entire vault',
-                    'folder': 'Scan specific folder',
-                    'note': 'Scan specific note'
-                })
-                .setValue(this.plugin.settings.scanOption)
-                .onChange(async (value: string) => {
-                    this.plugin.settings.scanOption = value as MostUsedWordsPluginSettings['scanOption'];
-                    await this.plugin.saveSettings();
-                }));
-
-        new Setting(containerEl)
-            .setName('Folder Name')
-            .setDesc('Enter the name of the folder (use / if nested in another folder E.g: bigfoldername/smallfoldername)')
-            .addText(text => text
-                .setValue(this.plugin.settings.folderPath)
-                .onChange(async (value: string) => {
-                    this.plugin.settings.folderPath = value;
-                    await this.plugin.saveSettings();
-                }));
-
-        new Setting(containerEl)
-            .setName('Note Name')
-            .setDesc('Enter the name of the note (use / if nested in a folder E.g: foldername/notename)')
-            .addText(text => text
-                .setValue(this.plugin.settings.notePath)
-                .onChange(async (value: string) => {
-                    this.plugin.settings.notePath = value;
-                    await this.plugin.saveSettings();
-                }));
-
-        new Setting(containerEl)
-            .setName('View Full Word List')
-            .setDesc('View and export the complete word list with their frequencies')
+            .setName('Full word list')
+            .setDesc('Copy all counts or export them as text or JSON.')
             .addButton(button => button
-                .setButtonText('Show List')
+                .setButtonText('Show list')
+                .setCta()
                 .onClick(() => this.showFullWordList(containerEl)));
     }
 
     async showFullWordList(containerEl: HTMLElement) {
         const sortedWords = await this.plugin.getSortedWords();
         containerEl.empty();
-        containerEl.createEl('h2', { text: 'Complete Word List' });
+        containerEl.createEl('h2', { text: `Full word list (${sortedWords.length.toLocaleString()})` });
 
-        const wordListContainer = containerEl.createEl('div', { cls: 'word-list-container' });
+        const actions = containerEl.createDiv('most-used-actions');
+        actions.createEl('button', { text: 'Back to settings' }).onclick = () => this.display();
+
+        if (!sortedWords.length) {
+            containerEl.createDiv({ text: 'No words found. Check the scan location and exclusions.' });
+            return;
+        }
 
         const text = sortedWords.map(([word, count]) => `${word}: ${count}`).join('\n');
-        wordListContainer.style.whiteSpace = 'pre-wrap';
-        wordListContainer.textContent = text;
+        const copy = actions.createEl('button', { text: 'Copy list', cls: 'mod-cta' });
+        copy.onclick = async () => {
+            try {
+                await navigator.clipboard.writeText(text);
+                copy.setText('Copied');
+            } catch {
+                copy.setText('Copy failed');
+            }
+        };
+        copy.onblur = () => copy.setText('Copy list');
 
-        const buttonContainer = containerEl.createEl('div', { cls: 'button-container' });
-
-        buttonContainer.createEl('button', { text: 'Copy to Clipboard' }).addEventListener('click', () => {
-            navigator.clipboard.writeText(text);
-        });
-
-        buttonContainer.createEl('button', { text: 'Export as .txt' }).addEventListener('click', () => {
+        actions.createEl('button', { text: 'Export .txt' }).onclick = () => {
             this.downloadWordList('word-list.txt', new Blob([text], { type: 'text/plain' }));
-        });
+        };
 
-        buttonContainer.createEl('button', { text: 'Export as .json' }).addEventListener('click', () => {
+        actions.createEl('button', { text: 'Export .json' }).onclick = () => {
             const json = JSON.stringify(Object.fromEntries(sortedWords), null, 2);
             this.downloadWordList('word-list.json', new Blob([json], { type: 'application/json' }));
-        });
+        };
 
-        buttonContainer.createEl('button', { text: 'Back to Settings' }).addEventListener('click', () => {
-            this.display();
-        });
+        containerEl.createDiv({ cls: 'most-used-list', text });
     }
 
     private downloadWordList(filename: string, blob: Blob) {
