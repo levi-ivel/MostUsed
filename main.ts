@@ -1,4 +1,4 @@
-import { Plugin, WorkspaceLeaf, View, TFile, PluginSettingTab, Setting, App, DropdownComponent, debounce, normalizePath, requireApiVersion, TFolder, Vault } from 'obsidian';
+import { Plugin, WorkspaceLeaf, View, TFile, PluginSettingTab, Setting, App, DropdownComponent, debounce, normalizePath, Notice, requireApiVersion, TFolder, Vault } from 'obsidian';
 import { Chart, BarController, BarElement, CategoryScale, LinearScale, Tooltip, type ChartOptions } from 'chart.js';
 import { addNoteWords, applyExclusions, type WordExclusions } from './word-counting';
 import { openGraphExport, showExportMenu, wordListActions } from './graph-export';
@@ -198,6 +198,7 @@ class MostUsedWordsView extends View {
                 if (this.words.length) this.updateContent(this.words);
             });
 
+        controls.createEl('button', { text: 'Settings' }).onclick = () => this.openSettings();
         this.exportButton = controls.createEl('button', { text: 'Export' });
         this.emptyMessage = panel.createDiv('most-used-empty');
         const canvas = panel.createDiv('most-used-chart').createEl('canvas');
@@ -218,6 +219,22 @@ class MostUsedWordsView extends View {
         const accentObserver = new MutationObserver(refreshTheme);
         accentObserver.observe(this.containerEl.ownerDocument.body, { attributeFilter: ['style'] });
         this.register(() => accentObserver.disconnect());
+    }
+
+    private async openSettings() {
+        const { setting } = this.app as App & {
+            setting?: { open(): void | Promise<void>; openTabById(id: string): void | Promise<void> };
+        };
+        try {
+            if (setting) {
+                await setting.open();
+                await setting.openTabById(this.plugin.manifest.id);
+                return;
+            }
+        } catch (error) {
+            console.error('Could not open MostUsed settings', error);
+        }
+        new Notice('Open Settings and select MostUsed to change the scan location or exclusions.');
     }
 
     clearResults(message: string) {

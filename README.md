@@ -29,7 +29,7 @@ The scan location and “Made with MostUsed” credit are off by default. **Show
 
 ## Choose what to count
 
-Open **Settings → MostUsed** and choose a **Location**.
+Select **Settings** next to **Export** on the graph, or open **Settings → MostUsed**. Choose a **Location**.
 
 - **Entire vault** counts words in all Markdown notes.
 - **Folder** includes subfolders. Enter a path from the vault root, such as `Travel/Italy`.
