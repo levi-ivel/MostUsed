@@ -416,32 +416,38 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
     async showFullWordList(containerEl: HTMLElement) {
         const sortedWords = await this.plugin.getSortedWords();
         containerEl.empty();
-        containerEl.createEl('h2', { text: 'Complete Word List' });
+        containerEl.createEl('h2', { text: `Full word list (${sortedWords.length.toLocaleString()})` });
 
-        const wordListContainer = containerEl.createEl('div', { cls: 'word-list-container' });
+        const actions = containerEl.createDiv('most-used-actions');
+        actions.createEl('button', { text: 'Back to settings' }).onclick = () => this.display();
+
+        if (!sortedWords.length) {
+            containerEl.createDiv({ text: 'No words found. Check the scan location and exclusions.' });
+            return;
+        }
 
         const text = sortedWords.map(([word, count]) => `${word}: ${count}`).join('\n');
-        wordListContainer.style.whiteSpace = 'pre-wrap';
-        wordListContainer.textContent = text;
+        const copy = actions.createEl('button', { text: 'Copy list', cls: 'mod-cta' });
+        copy.onclick = async () => {
+            try {
+                await navigator.clipboard.writeText(text);
+                copy.setText('Copied');
+            } catch {
+                copy.setText('Copy failed');
+            }
+        };
+        copy.onblur = () => copy.setText('Copy list');
 
-        const buttonContainer = containerEl.createEl('div', { cls: 'button-container' });
-
-        buttonContainer.createEl('button', { text: 'Copy to Clipboard' }).addEventListener('click', () => {
-            navigator.clipboard.writeText(text);
-        });
-
-        buttonContainer.createEl('button', { text: 'Export as .txt' }).addEventListener('click', () => {
+        actions.createEl('button', { text: 'Export .txt' }).onclick = () => {
             this.downloadWordList('word-list.txt', new Blob([text], { type: 'text/plain' }));
-        });
+        };
 
-        buttonContainer.createEl('button', { text: 'Export as .json' }).addEventListener('click', () => {
+        actions.createEl('button', { text: 'Export .json' }).onclick = () => {
             const json = JSON.stringify(Object.fromEntries(sortedWords), null, 2);
             this.downloadWordList('word-list.json', new Blob([json], { type: 'application/json' }));
-        });
+        };
 
-        buttonContainer.createEl('button', { text: 'Back to Settings' }).addEventListener('click', () => {
-            this.display();
-        });
+        containerEl.createDiv({ cls: 'most-used-list', text });
     }
 
     private downloadWordList(filename: string, blob: Blob) {
