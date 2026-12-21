@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <title>MostUsed — Word frequency for Obsidian</title>
+  <rect width="1280" height="640" fill="#faf9ff"/>
+  <path transform="translate(284 200) scale(4)" d="M7 5v22M16 12v15M25 19v8" stroke="#8054ed" stroke-width="6" stroke-linecap="round"/>
+  <g font-family="Adwaita Sans, Inter, sans-serif">
+    <text x="438" y="310" font-size="118" font-weight="700" letter-spacing="-2" fill="#191625">MostUsed</text>
+    <text x="640" y="420" text-anchor="middle" font-size="45" fill="#5a566b">Word frequency for Obsidian</text>
+  </g>
+</svg>
