@@ -12,6 +12,7 @@ interface MostUsedWordsPluginSettings extends WordExclusions {
 
 const DEFAULT_SETTINGS: MostUsedWordsPluginSettings = {
     excludeProperties: true,
+    excludeCodeBlocks: true,
     excludeNumbers: false,
     excludeCommonWords: false,
     excludeTags: false,
@@ -342,6 +343,16 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 .setValue(this.plugin.settings.excludeProperties)
                 .onChange(async value => {
                     this.plugin.settings.excludeProperties = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        new Setting(containerEl)
+            .setName('Code blocks')
+            .setDesc('Skip fenced code blocks but keep inline code.')
+            .addToggle(toggle => toggle
+                .setValue(this.plugin.settings.excludeCodeBlocks)
+                .onChange(async value => {
+                    this.plugin.settings.excludeCodeBlocks = value;
                     await this.plugin.saveSettings();
                 }));
 
