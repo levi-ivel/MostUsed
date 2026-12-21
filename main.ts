@@ -32,7 +32,6 @@ export default class MostUsedWordsPlugin extends Plugin {
         const { labels, data } = await this.getGraphData();
         if (view === this.activeView) {
             view.updateContent(labels, data);
-            view.setTabText();
         }
     }, 300, true);
 
@@ -68,8 +67,9 @@ export default class MostUsedWordsPlugin extends Plugin {
             const { labels, data } = await this.getGraphData();
             const leaf = this.app.workspace.getLeaf();
             const view = new MostUsedWordsView(leaf, labels, data, this);
-            leaf.open(view);
             this.activeView = view;
+            await leaf.open(view);
+            if (leaf.view === view) await leaf.setViewState(leaf.getViewState());
         }
     }
 
@@ -293,17 +293,6 @@ class MostUsedWordsView extends View {
                 }
             }
         };
-    }
-
-    setTabText() {
-        const leaf = this.leaf;
-        if (leaf) {
-            const title = 'Most used words';
-            leaf.setEphemeralState({
-                ...leaf.getEphemeralState(),
-                title: title
-            });
-        }
     }
 
     unload() {
