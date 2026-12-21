@@ -1,13 +1,10 @@
 import { Plugin, WorkspaceLeaf, View, TFile, PluginSettingTab, Setting, App, DropdownComponent, debounce, TFolder, Vault } from 'obsidian';
 import { Chart, BarController, BarElement, CategoryScale, LinearScale, Tooltip, type ChartOptions } from 'chart.js';
+import { addNoteWords, applyExclusions, type WordExclusions } from './word-counting';
 
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip);
 
-interface MostUsedWordsPluginSettings {
-    excludeNumbers: boolean;
-    excludeCommonWords: boolean;
-    excludeTags: boolean;
-    customExcludedWords: string;
+interface MostUsedWordsPluginSettings extends WordExclusions {
     scanOption: 'vault' | 'folder' | 'note';
     folderPath: string;
     notePath: string;
@@ -111,43 +108,11 @@ export default class MostUsedWordsPlugin extends Plugin {
 
         for (const note of notes) {
             const content = await vault.cachedRead(note);
-            const normalized = content.toLowerCase().replace(/[^a-z0-9#\s]+/g, '');
-            for (const word of normalized.match(/\S+/g) ?? []) {
-                currentWordCountMap.set(word, (currentWordCountMap.get(word) ?? 0) + 1);
-            }
+            addNoteWords(currentWordCountMap, content);
         }
 
-        this.applySettingsFilters(currentWordCountMap);
-
+        applyExclusions(currentWordCountMap, this.settings);
         return currentWordCountMap;
-    }
-
-    applySettingsFilters(wordCountMap: Map<string, number>) {
-        if (this.settings.excludeNumbers) {
-            wordCountMap.forEach((count, word) => {
-                if (!isNaN(Number(word))) {
-                    wordCountMap.delete(word);
-                }
-            });
-        }
-
-        if (this.settings.excludeCommonWords) {
-            for (const word of ['the', 'be', 'to', 'of', 'and', 'a', 'in', 'that', 'have', 'i', 'me', 'they', 'is', 'it']) {
-                wordCountMap.delete(word);
-            }
-        }
-
-        if (this.settings.excludeTags) {
-            wordCountMap.forEach((count, word) => {
-                if (word.startsWith('#')) {
-                    wordCountMap.delete(word);
-                }
-            });
-        }
-
-        for (const word of this.settings.customExcludedWords.split('\n')) {
-            wordCountMap.delete(word.trim().toLowerCase());
-        }
     }
 
     async getSortedWords() {
