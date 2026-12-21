@@ -1,4 +1,4 @@
-import { Plugin, WorkspaceLeaf, View, TFile, PluginSettingTab, Setting, App, DropdownComponent, debounce, normalizePath, Notice, requireApiVersion, TFolder, Vault } from 'obsidian';
+import { Plugin, WorkspaceLeaf, View, TFile, PluginSettingTab, Setting, App, DropdownComponent, debounce, normalizePath, Notice, Platform, requireApiVersion, TFolder, Vault } from 'obsidian';
 import { Chart, BarController, BarElement, CategoryScale, LinearScale, Tooltip, type ChartOptions } from 'chart.js';
 import { addNoteWords, applyExclusions, type WordExclusions } from './word-counting';
 import { openGraphExport, showExportMenu, wordListActions } from './graph-export';
@@ -268,7 +268,7 @@ class MostUsedWordsView extends View {
         this.exportButton.disabled = words.length === 0;
         this.exportButton.onclick = () => {
             const location = scanOption === 'vault' ? this.app.vault.getName() : scope;
-            showExportMenu(this.exportButton, words, () => {
+            showExportMenu(this.app, this.exportButton, words, () => {
                 openGraphExport(this.app, labels, counts, location, this.chartOptions());
             });
         };
@@ -503,13 +503,13 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
             return;
         }
 
-        const list = wordListActions(containerEl.ownerDocument, sortedWords);
+        const list = wordListActions(this.app, containerEl.ownerDocument, sortedWords);
         const copy = actions.createEl('button', { text: 'Copy list', cls: 'mod-cta' });
         copy.onclick = async () => copy.setText(await list.copy());
         copy.onblur = () => copy.setText('Copy list');
 
-        actions.createEl('button', { text: 'Export .txt' }).onclick = list.downloadText;
-        actions.createEl('button', { text: 'Export .json' }).onclick = list.downloadJson;
+        actions.createEl('button', { text: Platform.isMobile ? 'Save TXT to vault' : 'Export .txt' }).onclick = list.saveText;
+        actions.createEl('button', { text: Platform.isMobile ? 'Save JSON to vault' : 'Export .json' }).onclick = list.saveJson;
         containerEl.createDiv({ cls: 'most-used-list', text: list.getText() });
     }
 }
