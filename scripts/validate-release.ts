@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
-import { version } from "./package.json";
-import manifest from "./manifest.json";
-import versions from "./versions.json";
+import { version } from "../package.json";
+import manifest from "../manifest.json";
+import versions from "../versions.json";
 
 const tag = process.argv[2];
 if (!/^\d+\.\d+\.\d+$/.test(version) || tag !== version) {

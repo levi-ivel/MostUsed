@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
-import { version } from "./package.json";
-import manifest from "./manifest.json";
-import versions from "./versions.json";
+import { version } from "../package.json";
+import manifest from "../manifest.json";
+import versions from "../versions.json";
 
 manifest.version = version;
 writeFileSync("manifest.json", JSON.stringify(manifest, null, "\t"));
