@@ -1,7 +1,7 @@
-import { Plugin, WorkspaceLeaf, View, TFile, PluginSettingTab, Setting, App, debounce, TFolder, Vault } from 'obsidian';
-import { Chart, BarController, BarElement, CategoryScale, LinearScale, Colors, Tooltip, Legend } from 'chart.js';
+import { Plugin, WorkspaceLeaf, View, TFile, PluginSettingTab, Setting, App, DropdownComponent, debounce, TFolder, Vault } from 'obsidian';
+import { Chart, BarController, BarElement, CategoryScale, LinearScale, Tooltip, type ChartOptions } from 'chart.js';
 
-Chart.register(BarController, BarElement, CategoryScale, LinearScale, Colors, Tooltip, Legend);
+Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip);
 
 interface MostUsedWordsPluginSettings {
     excludeNumbers: boolean;
@@ -177,7 +177,10 @@ export default class MostUsedWordsPlugin extends Plugin {
 class MostUsedWordsView extends View {
     labels: string[];
     data: number[];
-    chart: Chart | null = null;
+    chart: Chart<'bar'> | null = null;
+    private scopeEl!: HTMLElement;
+    private emptyMessage!: HTMLElement;
+    private limit = 100;
     plugin: MostUsedWordsPlugin;
 
     constructor(leaf: WorkspaceLeaf, labels: string[], data: number[], plugin: MostUsedWordsPlugin) {
@@ -196,45 +199,100 @@ class MostUsedWordsView extends View {
     }
 
     onload() {
-        this.renderChart();
+        const panel = this.containerEl.createDiv('most-used-graph');
+        const header = panel.createDiv('most-used-header');
+        const heading = header.createDiv();
+        heading.createEl('h2', { text: 'Most used words' });
+        this.scopeEl = heading.createDiv('most-used-scope');
+
+        const limit = new DropdownComponent(header);
+        limit.selectEl.setAttribute('aria-label', 'Number of words to show');
+        limit.addOptions({ '10': 'Top 10', '25': 'Top 25', '100': 'Top 100' })
+            .setValue(String(this.limit))
+            .onChange(value => {
+                this.limit = Number(value);
+                this.updateContent(this.labels, this.data);
+            });
+
+        this.emptyMessage = panel.createDiv({
+            cls: 'most-used-empty',
+            text: 'No words found. Check the scan location and exclusions in MostUsed settings.'
+        });
+        const canvas = panel.createDiv('most-used-chart').createEl('canvas');
+        this.chart = new Chart(canvas, {
+            type: 'bar',
+            data: { datasets: [{ label: 'Word count', data: [] }] },
+            options: this.chartOptions()
+        });
+        this.updateContent(this.labels, this.data);
+
+        this.registerEvent(this.app.workspace.on('css-change', () => {
+            if (!this.chart) return;
+            this.chart.options = this.chartOptions();
+            this.chart.update();
+        }));
     }
 
     updateContent(labels: string[], data: number[]) {
         this.labels = labels;
         this.data = data;
-        if (this.chart) {
-            this.chart.data.labels = labels;
-            this.chart.data.datasets[0].data = data;
-            this.chart.update('none');
-        }
+        if (!this.chart) return;
+
+        const { scanOption, folderPath, notePath } = this.plugin.settings;
+        let scope = 'Entire vault';
+        if (scanOption === 'folder') scope = folderPath || 'No folder selected';
+        if (scanOption === 'note') scope = notePath || 'No note selected';
+        this.scopeEl.setText(scope);
+        this.emptyMessage.toggle(labels.length === 0);
+        this.chart.canvas.parentElement?.toggle(labels.length > 0);
+        this.chart.data.labels = labels.slice(0, this.limit);
+        this.chart.data.datasets[0].data = data.slice(0, this.limit);
+        this.chart.update('none');
     }
 
-    renderChart() {
-        const canvas = document.createElement('canvas');
-        canvas.width = 400;
-        canvas.height = 300;
-        this.containerEl.appendChild(canvas);
-
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-            this.chart = new Chart(ctx, {
-                type: 'bar',
-                data: {
-                    labels: this.labels,
-                    datasets: [{
-                        label: 'Word count',
-                        data: this.data
-                    }]
-                },
-                options: {
-                    scales: {
-                        y: {
-                            beginAtZero: true
-                        }
-                    }
+    private chartOptions(): ChartOptions<'bar'> {
+        const style = getComputedStyle(this.containerEl);
+        const color = (name: string) => style.getPropertyValue(name).trim();
+        const text = color('--text-normal');
+        const border = color('--background-modifier-border');
+        return {
+            maintainAspectRatio: false,
+            animation: false,
+            font: { family: style.fontFamily },
+            interaction: { mode: 'index', intersect: false },
+            datasets: {
+                bar: {
+                    backgroundColor: color('--interactive-accent'),
+                    hoverBackgroundColor: color('--interactive-accent-hover'),
+                    borderRadius: 4,
+                    maxBarThickness: 64
                 }
-            });
-        }
+            },
+            scales: {
+                x: {
+                    grid: { display: false },
+                    border: { color: border },
+                    ticks: { color: text, autoSkipPadding: 8 }
+                },
+                y: {
+                    beginAtZero: true,
+                    border: { display: false },
+                    grid: { color: border },
+                    ticks: { color: color('--text-muted'), precision: 0 }
+                }
+            },
+            plugins: {
+                tooltip: {
+                    backgroundColor: color('--background-secondary'),
+                    borderColor: border,
+                    borderWidth: 1,
+                    titleColor: text,
+                    bodyColor: text,
+                    displayColors: false,
+                    padding: 10
+                }
+            }
+        };
     }
 
     setTabText() {
