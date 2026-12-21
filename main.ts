@@ -1,26 +1,29 @@
-import { Plugin, WorkspaceLeaf, View, TFile, PluginSettingTab, Setting, App, DropdownComponent, debounce, TFolder, Vault } from 'obsidian';
+import { Plugin, WorkspaceLeaf, View, TFile, PluginSettingTab, Setting, App, DropdownComponent, debounce, normalizePath, TFolder, Vault } from 'obsidian';
 import { Chart, BarController, BarElement, CategoryScale, LinearScale, Tooltip, type ChartOptions } from 'chart.js';
+import { addNoteWords, applyExclusions, type WordExclusions } from './word-counting';
 
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip);
 
-interface MostUsedWordsPluginSettings {
-    excludeNumbers: boolean;
-    excludeCommonWords: boolean;
-    excludeTags: boolean;
-    customExcludedWords: string;
+interface MostUsedWordsPluginSettings extends WordExclusions {
     scanOption: 'vault' | 'folder' | 'note';
     folderPath: string;
     notePath: string;
+    excludedFolders: string;
 }
 
 const DEFAULT_SETTINGS: MostUsedWordsPluginSettings = {
+    excludeProperties: true,
+    excludeCodeBlocks: true,
     excludeNumbers: false,
     excludeCommonWords: false,
+    commonWordsLanguage: 'english',
     excludeTags: false,
+    minimumWordLength: 1,
     customExcludedWords: '',
     scanOption: 'vault',
     folderPath: '',
     notePath: '',
+    excludedFolders: '',
 };
 
 export default class MostUsedWordsPlugin extends Plugin {
@@ -109,45 +112,20 @@ export default class MostUsedWordsPlugin extends Plugin {
             }
         }
 
+        const settings = { ...this.settings };
+        const excludedFolders = settings.excludedFolders.split('\n')
+            .map(path => normalizePath(path.trim()))
+            .filter(path => path && path !== '/')
+            .map(path => `${path}/`);
+
         for (const note of notes) {
+            if (excludedFolders.some(folder => note.path.startsWith(folder))) continue;
             const content = await vault.cachedRead(note);
-            const normalized = content.toLowerCase().replace(/[^a-z0-9#\s]+/g, '');
-            for (const word of normalized.match(/\S+/g) ?? []) {
-                currentWordCountMap.set(word, (currentWordCountMap.get(word) ?? 0) + 1);
-            }
+            addNoteWords(currentWordCountMap, content, settings);
         }
 
-        this.applySettingsFilters(currentWordCountMap);
-
+        applyExclusions(currentWordCountMap, settings);
         return currentWordCountMap;
-    }
-
-    applySettingsFilters(wordCountMap: Map<string, number>) {
-        if (this.settings.excludeNumbers) {
-            wordCountMap.forEach((count, word) => {
-                if (!isNaN(Number(word))) {
-                    wordCountMap.delete(word);
-                }
-            });
-        }
-
-        if (this.settings.excludeCommonWords) {
-            for (const word of ['the', 'be', 'to', 'of', 'and', 'a', 'in', 'that', 'have', 'i', 'me', 'they', 'is', 'it']) {
-                wordCountMap.delete(word);
-            }
-        }
-
-        if (this.settings.excludeTags) {
-            wordCountMap.forEach((count, word) => {
-                if (word.startsWith('#')) {
-                    wordCountMap.delete(word);
-                }
-            });
-        }
-
-        for (const word of this.settings.customExcludedWords.split('\n')) {
-            wordCountMap.delete(word.trim().toLowerCase());
-        }
     }
 
     async getSortedWords() {
@@ -370,6 +348,37 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
 
         containerEl.createEl('h2', { text: 'Exclusions' });
         new Setting(containerEl)
+            .setName('Folders')
+            .setDesc('Skip folders and their subfolders. Enter one path from the vault root per line.')
+            .addTextArea(textArea => textArea
+                .setPlaceholder('Templates\nTravel/Archive')
+                .setValue(this.plugin.settings.excludedFolders)
+                .onChange(async value => {
+                    this.plugin.settings.excludedFolders = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        new Setting(containerEl)
+            .setName('Properties')
+            .setDesc('Skip the YAML properties at the start of each note.')
+            .addToggle(toggle => toggle
+                .setValue(this.plugin.settings.excludeProperties)
+                .onChange(async value => {
+                    this.plugin.settings.excludeProperties = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        new Setting(containerEl)
+            .setName('Code blocks')
+            .setDesc('Skip fenced code blocks but keep inline code.')
+            .addToggle(toggle => toggle
+                .setValue(this.plugin.settings.excludeCodeBlocks)
+                .onChange(async value => {
+                    this.plugin.settings.excludeCodeBlocks = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        new Setting(containerEl)
             .setName('Numbers')
             .addToggle(toggle => toggle
                 .setValue(this.plugin.settings.excludeNumbers)
@@ -379,12 +388,23 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 }));
 
         new Setting(containerEl)
-            .setName('Common English words')
-            .setDesc('Skip words such as “the” and “of”.')
-            .addToggle(toggle => toggle
-                .setValue(this.plugin.settings.excludeCommonWords)
-                .onChange(async (value: boolean) => {
-                    this.plugin.settings.excludeCommonWords = value;
+            .setName('Common words')
+            .setDesc('Skip common words in the selected language.')
+            .addDropdown(dropdown => dropdown
+                .addOptions({
+                    off: 'Off',
+                    english: 'English',
+                    dutch: 'Dutch',
+                    german: 'German',
+                    french: 'French',
+                    spanish: 'Spanish'
+                })
+                .setValue(this.plugin.settings.excludeCommonWords ? this.plugin.settings.commonWordsLanguage : 'off')
+                .onChange(async value => {
+                    this.plugin.settings.excludeCommonWords = value !== 'off';
+                    if (value !== 'off') {
+                        this.plugin.settings.commonWordsLanguage = value as WordExclusions['commonWordsLanguage'];
+                    }
                     await this.plugin.saveSettings();
                 }));
 
@@ -395,6 +415,17 @@ class MostUsedWordsSettingTab extends PluginSettingTab {
                 .setValue(this.plugin.settings.excludeTags)
                 .onChange(async (value: boolean) => {
                     this.plugin.settings.excludeTags = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        new Setting(containerEl)
+            .setName('Minimum word length')
+            .setDesc('Skip shorter words. Only letters and numbers count toward length.')
+            .addSlider(slider => slider
+                .setLimits(1, 10, 1)
+                .setValue(this.plugin.settings.minimumWordLength)
+                .onChange(async value => {
+                    this.plugin.settings.minimumWordLength = value;
                     await this.plugin.saveSettings();
                 }));
 
